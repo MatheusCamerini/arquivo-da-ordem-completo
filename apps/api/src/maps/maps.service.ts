@@ -1,0 +1,251 @@
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import type {
+  fogSchema, MapDto, MapListDto, MapSummaryDto, MarkerDto, MarkerItem, markerSchema,
+  updateMapSchema, updateMarkerSchema,
+} from '@ordem/shared';
+import sharp from 'sharp';
+import type { z } from 'zod';
+import type { Membership } from '../campaigns/campaign.guard.js';
+import { PrismaService } from '../common/prisma.service.js';
+import type { GameMap, MapMarker, Prisma } from '../generated/client.js';
+import { RealtimeGateway } from '../realtime/realtime.gateway.js';
+import { gridOf, isRevealed, mask } from './fog.js';
+
+const MAX_MAPS = 40;
+const MAX_FOLDERS = 30;
+const MAX_MARKERS = 200;
+const MAX_SIDE = 3072; // limita a memória usada ao aplicar a névoa
+const FORMATS = ['jpeg', 'png', 'webp'];
+
+sharp.cache(false);
+sharp.concurrency(1);
+
+@Injectable()
+export class MapsService {
+  /** Última imagem mascarada de cada mapa, para não recalcular a cada jogador. */
+  private readonly masked = new Map<string, { version: number; data: Promise<Buffer> }>();
+  private queue: Promise<unknown> = Promise.resolve();
+
+  constructor(
+    @Inject(PrismaService) private readonly db: PrismaService,
+    @Inject(RealtimeGateway) private readonly realtime: RealtimeGateway,
+  ) {}
+
+  /** Uma imagem grande por vez, para caber na memória do plano gratuito. */
+  private oneAtATime<T>(job: () => Promise<T>): Promise<T> {
+    const next = this.queue.then(job, job);
+    this.queue = next.catch(() => {});
+    return next;
+  }
+
+  /** Mapa de outra campanha, ou oculto para o jogador, é 404. */
+  private async find(m: Membership, id: string, db: Prisma.TransactionClient = this.db): Promise<GameMap> {
+    const map = await db.gameMap.findUnique({ where: { id } });
+    if (!map || map.campaignId !== m.campaignId || (m.role !== 'MASTER' && !map.visible)) {
+      throw new NotFoundException('Mapa não encontrado');
+    }
+    return map;
+  }
+
+  private summary(map: GameMap, m: Membership): MapSummaryDto {
+    const { id, name, width, height, version } = map;
+    const base = { id, name, width, height, version };
+    return m.role === 'MASTER' ? { ...base, visible: map.visible, folderId: map.folderId } : base;
+  }
+
+  private marker(row: MapMarker, m: Membership): MarkerDto {
+    const items = row.items as unknown as MarkerItem[];
+    const { id, x, y, title, status, publicText, secretText } = row;
+    if (m.role === 'MASTER') return { id, x, y, title, status, publicText, secretText, items };
+    if (status !== 'DISCOVERED') return { id, x, y, title, status };
+    return {
+      id, x, y, title, status, publicText,
+      items: items.filter((i) => i.released).map(({ name, description }) => ({ name, description })),
+    };
+  }
+
+  async list(m: Membership): Promise<MapListDto> {
+    const master = m.role === 'MASTER';
+    const maps = await this.db.gameMap.findMany({
+      where: { campaignId: m.campaignId, ...(master ? {} : { visible: true }) },
+      orderBy: { createdAt: 'asc' },
+    });
+    // Nomes de pastas podem estragar surpresas: só o mestre recebe.
+    const folders = master
+      ? await this.db.mapFolder.findMany({
+          where: { campaignId: m.campaignId },
+          select: { id: true, name: true },
+          orderBy: { name: 'asc' },
+        })
+      : [];
+    return { folders, maps: maps.map((map) => this.summary(map, m)) };
+  }
+
+  async get(m: Membership, id: string): Promise<MapDto> {
+    const map = await this.find(m, id);
+    const rows = await this.db.mapMarker.findMany({ where: { mapId: id }, orderBy: { createdAt: 'asc' } });
+    const master = m.role === 'MASTER';
+    // Jogador: só marcadores liberados E em área já revelada.
+    const markers = rows.filter((r) => master || (r.status !== 'HIDDEN' && isRevealed(map.fog, map, r.x, r.y)));
+    return {
+      ...this.summary(map, m),
+      cellSize: map.cellSize,
+      ...gridOf(map),
+      ...(master ? { fog: Array.from(map.fog).join('') } : {}),
+      markers: markers.map((r) => this.marker(r, m)),
+    };
+  }
+
+  private async assertFolder(m: Membership, folderId: string | null | undefined) {
+    if (!folderId) return;
+    const folder = await this.db.mapFolder.findUnique({ where: { id: folderId } });
+    if (folder?.campaignId !== m.campaignId) throw new BadRequestException('Pasta inválida');
+  }
+
+  async create(m: Membership, name: string, folderId: string | null, file: Buffer) {
+    await this.assertFolder(m, folderId);
+    if ((await this.db.gameMap.count({ where: { campaignId: m.campaignId } })) >= MAX_MAPS) {
+      throw new BadRequestException(`Limite de ${MAX_MAPS} mapas por campanha`);
+    }
+    // O arquivo é sempre decodificado e regravado: nada do original é guardado.
+    const image = await this.oneAtATime(async () => {
+      try {
+        const input = sharp(file, { limitInputPixels: 40_000_000 });
+        const { format } = await input.metadata();
+        if (!format || !FORMATS.includes(format)) throw new Error('formato');
+        return await input
+          .rotate()
+          .resize({ width: MAX_SIDE, height: MAX_SIDE, fit: 'inside', withoutEnlargement: true })
+          .flatten({ background: '#000' })
+          .webp({ quality: 82 })
+          .toBuffer({ resolveWithObject: true });
+      } catch {
+        throw new BadRequestException('Envie uma imagem JPG, PNG ou WebP válida (até 40 megapixels)');
+      }
+    });
+    const { width, height } = image.info;
+    const cellSize = Math.max(8, Math.ceil(Math.max(width, height) / 48));
+    const { cols, rows } = gridOf({ width, height, cellSize });
+    const map = await this.db.gameMap.create({
+      data: {
+        campaignId: m.campaignId, folderId, name, width, height, cellSize,
+        fog: new Uint8Array(cols * rows),
+        image: { create: { data: new Uint8Array(image.data) } },
+      },
+    });
+    this.realtime.mapChanged(m.campaignId, map.id, false);
+    return { id: map.id };
+  }
+
+  async update(m: Membership, id: string, input: z.output<typeof updateMapSchema>) {
+    const before = await this.find(m, id);
+    await this.assertFolder(m, input.folderId);
+    const after = await this.db.gameMap.update({
+      where: { id },
+      data: { ...input, version: { increment: 1 } },
+    });
+    this.realtime.mapChanged(m.campaignId, id, before.visible || after.visible);
+  }
+
+  async remove(m: Membership, id: string) {
+    const map = await this.find(m, id);
+    await this.db.gameMap.delete({ where: { id } });
+    this.masked.delete(id);
+    this.realtime.mapChanged(m.campaignId, id, map.visible);
+  }
+
+  async fog(m: Membership, id: string, input: z.output<typeof fogSchema>) {
+    const map = await this.db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM "GameMap" WHERE "id" = ${id}::uuid FOR UPDATE`;
+      const map = await this.find(m, id, tx);
+      const { cols, rows } = gridOf(map);
+      const fog = new Uint8Array(map.fog);
+      const value = input.reveal ? 1 : 0;
+      if (input.all) fog.fill(value);
+      else {
+        const right = Math.min(cols, input.x! + input.w!);
+        for (let row = input.y!; row < Math.min(rows, input.y! + input.h!); row++) {
+          if (input.x! < right) fog.fill(value, row * cols + input.x!, row * cols + right);
+        }
+      }
+      return tx.gameMap.update({ where: { id }, data: { fog, version: { increment: 1 } } });
+    });
+    this.realtime.mapChanged(m.campaignId, id, map.visible);
+  }
+
+  /** O jogador nunca recebe o original: as áreas escondidas saem pretas do servidor. */
+  async image(m: Membership, id: string): Promise<Buffer> {
+    const map = await this.find(m, id);
+    const load = async () => {
+      const row = await this.db.mapImage.findUniqueOrThrow({ where: { mapId: id } });
+      return Buffer.from(row.data);
+    };
+    if (m.role === 'MASTER') return load();
+    const cached = this.masked.get(id);
+    if (cached?.version === map.version) return cached.data;
+    const data = this.oneAtATime(async () => {
+      const raw = await sharp(await load()).removeAlpha().toColourspace('srgb').raw().toBuffer();
+      const pixels = mask(raw, map.fog, map);
+      return sharp(pixels, { raw: { width: map.width, height: map.height, channels: 3 } })
+        .webp({ quality: 80 })
+        .toBuffer();
+    });
+    this.masked.delete(id);
+    this.masked.set(id, { version: map.version, data });
+    if (this.masked.size > 6) this.masked.delete(this.masked.keys().next().value!);
+    data.catch(() => this.masked.delete(id));
+    return data;
+  }
+
+  private assertInside(map: GameMap, x: number, y: number) {
+    if (x >= map.width || y >= map.height) throw new BadRequestException('Marcador fora do mapa');
+  }
+
+  async addMarker(m: Membership, mapId: string, input: z.output<typeof markerSchema>) {
+    const map = await this.find(m, mapId);
+    this.assertInside(map, input.x, input.y);
+    if ((await this.db.mapMarker.count({ where: { mapId } })) >= MAX_MARKERS) {
+      throw new BadRequestException('Limite de marcadores neste mapa');
+    }
+    const row = await this.db.mapMarker.create({ data: { mapId, ...input } });
+    this.realtime.mapChanged(m.campaignId, mapId, map.visible && input.status !== 'HIDDEN');
+    return { id: row.id };
+  }
+
+  private async findMarker(mapId: string, markerId: string) {
+    const row = await this.db.mapMarker.findUnique({ where: { id: markerId } });
+    if (row?.mapId !== mapId) throw new NotFoundException('Marcador não encontrado');
+    return row;
+  }
+
+  async updateMarker(m: Membership, mapId: string, markerId: string, input: z.output<typeof updateMarkerSchema>) {
+    const map = await this.find(m, mapId);
+    const before = await this.findMarker(mapId, markerId);
+    this.assertInside(map, input.x ?? before.x, input.y ?? before.y);
+    const after = await this.db.mapMarker.update({ where: { id: markerId }, data: input });
+    const playersToo = map.visible && (before.status !== 'HIDDEN' || after.status !== 'HIDDEN');
+    this.realtime.mapChanged(m.campaignId, mapId, playersToo);
+  }
+
+  async removeMarker(m: Membership, mapId: string, markerId: string) {
+    const map = await this.find(m, mapId);
+    const row = await this.findMarker(mapId, markerId);
+    await this.db.mapMarker.delete({ where: { id: markerId } });
+    this.realtime.mapChanged(m.campaignId, mapId, map.visible && row.status !== 'HIDDEN');
+  }
+
+  async createFolder(m: Membership, name: string) {
+    if ((await this.db.mapFolder.count({ where: { campaignId: m.campaignId } })) >= MAX_FOLDERS) {
+      throw new BadRequestException('Limite de pastas nesta campanha');
+    }
+    const folder = await this.db.mapFolder.create({ data: { campaignId: m.campaignId, name } });
+    this.realtime.mapChanged(m.campaignId, folder.id, false);
+    return { id: folder.id };
+  }
+
+  async removeFolder(m: Membership, id: string) {
+    const { count } = await this.db.mapFolder.deleteMany({ where: { id, campaignId: m.campaignId } });
+    if (!count) throw new NotFoundException('Pasta não encontrada');
+    this.realtime.mapChanged(m.campaignId, id, false);
+  }
+}

@@ -1,0 +1,60 @@
+import { z } from 'zod';
+
+const name = z.string().trim().min(1, 'Informe um nome').max(80);
+const text = z.string().max(3000);
+const coordinate = z.number().int().min(0).max(10000);
+
+export const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
+export const folderSchema = z.strictObject({ name });
+export const updateMapSchema = z.strictObject({
+  name: name.optional(),
+  folderId: z.uuid().nullable().optional(),
+  visible: z.boolean().optional(),
+});
+/** Retângulo em células; `all` cobre o mapa inteiro. */
+export const fogSchema = z.strictObject({
+  reveal: z.boolean(),
+  all: z.boolean().optional(),
+  x: coordinate.optional(), y: coordinate.optional(), w: coordinate.optional(), h: coordinate.optional(),
+}).refine((v) => v.all || [v.x, v.y, v.w, v.h].every((n) => n !== undefined), 'Área inválida');
+
+export const markerStatus = z.enum(['HIDDEN', 'VISIBLE', 'DISCOVERED']);
+export type MarkerStatusValue = z.infer<typeof markerStatus>;
+export const markerItemSchema = z.object({
+  name, description: text, released: z.boolean(),
+  /** Item do catálogo do sistema; `null` = item escrito pelo mestre. */
+  catalogId: z.string().max(60).nullable().default(null),
+});
+export type MarkerItem = z.infer<typeof markerItemSchema>;
+export const markerSchema = z.strictObject({
+  x: coordinate, y: coordinate, title: name,
+  publicText: text.default(''), secretText: text.default(''),
+  status: markerStatus.default('HIDDEN'),
+  items: z.array(markerItemSchema).max(30).default([]),
+});
+export const updateMarkerSchema = z.strictObject({
+  x: coordinate.optional(), y: coordinate.optional(), title: name.optional(),
+  publicText: text.optional(), secretText: text.optional(),
+  status: markerStatus.optional(),
+  items: z.array(markerItemSchema).max(30).optional(),
+});
+
+export interface MarkerDto {
+  id: string; x: number; y: number; title: string; status: MarkerStatusValue;
+  publicText?: string;
+  /** Só o mestre recebe. */
+  secretText?: string;
+  /** Jogadores recebem apenas os itens liberados de marcadores descobertos. */
+  items?: { name: string; description: string; released?: boolean; catalogId?: string | null }[];
+}
+export interface MapSummaryDto {
+  id: string; name: string; width: number; height: number; version: number;
+  visible?: boolean; folderId?: string | null;
+}
+export interface MapListDto { folders: { id: string; name: string }[]; maps: MapSummaryDto[] }
+export interface MapDto extends MapSummaryDto {
+  cellSize: number; cols: number; rows: number;
+  /** Só o mestre: um caractere por célula, '1' = revelada. */
+  fog?: string;
+  markers: MarkerDto[];
+}

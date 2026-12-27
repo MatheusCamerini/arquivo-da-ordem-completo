@@ -1,0 +1,202 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  MASTER
+  PLAYER
+}
+
+enum CharacterKind {
+  PC
+  NPC
+  THREAT
+}
+
+model Character {
+  id         String        @id @default(uuid()) @db.Uuid
+  campaignId String        @db.Uuid
+  campaign   Campaign      @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  kind       CharacterKind
+  ownerId    String?       @db.Uuid
+  owner      User?         @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  name       String
+  inCreation Boolean       @default(false)
+  revealed   Boolean       @default(false)
+  publicInfo String        @default("")
+  data       Json
+  pv         Int           @default(0)
+  pe         Int           @default(0)
+  san        Int           @default(0)
+  pvTemp     Int           @default(0)
+  peTemp     Int           @default(0)
+  sanTemp    Int           @default(0)
+  version    Int           @default(1)
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+  rolls      DiceRoll[]
+
+  @@index([campaignId])
+  @@index([ownerId])
+}
+
+enum MarkerStatus {
+  HIDDEN
+  VISIBLE
+  DISCOVERED
+}
+
+model MapFolder {
+  id         String    @id @default(uuid()) @db.Uuid
+  campaignId String    @db.Uuid
+  campaign   Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  name       String
+  maps       GameMap[]
+
+  @@index([campaignId])
+}
+
+model GameMap {
+  id         String      @id @default(uuid()) @db.Uuid
+  campaignId String      @db.Uuid
+  campaign   Campaign    @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  folderId   String?     @db.Uuid
+  folder     MapFolder?  @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  name       String
+  visible    Boolean     @default(false)
+  width      Int
+  height     Int
+  cellSize   Int
+  fog        Bytes
+  version    Int         @default(1)
+  createdAt  DateTime    @default(now())
+  image      MapImage?
+  markers    MapMarker[]
+
+  @@index([campaignId])
+}
+
+/// Separada para listas não carregarem a imagem.
+model MapImage {
+  mapId String  @id @db.Uuid
+  map   GameMap @relation(fields: [mapId], references: [id], onDelete: Cascade)
+  data  Bytes
+}
+
+model MapMarker {
+  id         String       @id @default(uuid()) @db.Uuid
+  mapId      String       @db.Uuid
+  map        GameMap      @relation(fields: [mapId], references: [id], onDelete: Cascade)
+  x          Int
+  y          Int
+  title      String
+  publicText String       @default("")
+  secretText String       @default("")
+  status     MarkerStatus @default(HIDDEN)
+  items      Json
+  createdAt  DateTime     @default(now())
+
+  @@index([mapId])
+}
+
+model User {
+  id           String           @id @default(uuid()) @db.Uuid
+  email        String           @unique
+  name         String
+  passwordHash String
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  sessions     AuthSession[]
+  resets       PasswordReset[]
+  memberships  CampaignMember[]
+  characters   Character[]
+}
+
+model AuthSession {
+  id        String   @id @default(uuid()) @db.Uuid
+  tokenHash String   @unique
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model PasswordReset {
+  id        String    @id @default(uuid()) @db.Uuid
+  tokenHash String    @unique
+  userId    String    @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model Campaign {
+  id             String           @id @default(uuid()) @db.Uuid
+  name           String
+  rulesetVersion String           @default("op-base-1")
+  settings       Json
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  members        CampaignMember[]
+  invitations    Invitation[]
+  characters     Character[]
+  maps           GameMap[]
+  mapFolders     MapFolder[]
+  rolls DiceRoll[]
+}
+
+model CampaignMember {
+  id         String   @id @default(uuid()) @db.Uuid
+  campaignId String   @db.Uuid
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  userId     String   @db.Uuid
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role       Role
+  createdAt  DateTime @default(now())
+
+  @@unique([campaignId, userId])
+  @@index([userId])
+}
+
+model Invitation {
+  id         String    @id @default(uuid()) @db.Uuid
+  campaignId String    @db.Uuid
+  campaign   Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  codeHash   String    @unique
+  expiresAt  DateTime
+  maxUses    Int
+  uses       Int       @default(0)
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([campaignId])
+}
+
+/// Histórico de rolagens. Guarda só as últimas de cada campanha.
+model DiceRoll {
+  id          String    @id @default(uuid()) @db.Uuid
+  campaignId  String    @db.Uuid
+  campaign    Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  characterId String    @db.Uuid
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  authorId    String    @db.Uuid
+  byMaster    Boolean
+  secret      Boolean
+  label       String
+  total       Int
+  data        Json
+  createdAt   DateTime  @default(now())
+
+  @@index([campaignId, createdAt])
+}

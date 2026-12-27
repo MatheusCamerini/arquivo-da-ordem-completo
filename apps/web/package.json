@@ -1,0 +1,21 @@
+{
+  "name": "@ordem/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit -p tsconfig.json && vite build",
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@fontsource-variable/manrope": "^5.3.2",
+    "@fontsource/cormorant-garamond": "^5.3.1",
+    "@ordem/rules": "^0.1.0",
+    "@ordem/shared": "^0.1.0",
+    "pinia": "^4.1.1",
+    "socket.io-client": "^4.8.4",
+    "vue": "3.5",
+    "vue-router": "^5.7.6"
+  }
+}
