@@ -42,6 +42,16 @@ describe('rolagens', { skip: !url && 'TEST_DATABASE_URL não definida' }, () => 
     assert.equal((await roll(ana, anaPc, { kind: 'attribute', key: 'agi', version: 999 })).status, 409);
   });
 
+  test('rolagem livre com vantagem e desvantagem', async () => {
+    for (const [mode, pick] of [['vantagem', Math.max], ['desvantagem', Math.min]]) {
+      const res = await roll(ana, anaPc, { kind: 'custom', expression: '1d20+2', mode });
+      assert.equal(res.status, 201, JSON.stringify(res.data));
+      assert.equal(res.data.dice.length, 2);
+      assert.equal(res.data.total, pick(...res.data.dice.map((d) => d.value)) + 2);
+      assert.equal(res.data.dice.filter((d) => d.kept).length, 1);
+    }
+  });
+
   test('ataque e dano usam a arma do inventário; crítico multiplica só os dados', async () => {
     const inventory = [{ category: 'arma', catalogId: 'faca', name: '', quantity: 1, spaces: 1, rank: 0, mods: [], equipped: false, favorite: false, discount: false, notes: '' }];
     const patched = await call('PATCH', `${base}/characters/${anaPc}`, {

@@ -1,6 +1,6 @@
 import {
   BadRequestException, Body, Controller, Delete, Get, HttpCode, Inject, Param, ParseUUIDPipe,
-  PayloadTooLargeException, Patch, Post, Query, Req, Res, UseGuards,
+  Patch, Post, Query, Req, Res, UseGuards,
 } from '@nestjs/common';
 import {
   folderSchema, fogSchema, markerSchema, MAX_UPLOAD_BYTES, updateMapSchema, updateMarkerSchema,
@@ -9,6 +9,7 @@ import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { SessionGuard } from '../auth/session.guard.js';
 import { CampaignGuard, MasterOnly, Member, type Membership } from '../campaigns/campaign.guard.js';
+import { readBody } from '../common/read-body.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { MapsService } from './maps.service.js';
 
@@ -16,21 +17,6 @@ const uploadQuery = z.object({
   name: z.string().trim().min(1, 'Informe o nome do mapa').max(80),
   folderId: z.uuid().optional(),
 });
-
-/** Lido só depois das guardas: quem não é o mestre não consegue encher a memória. */
-async function readBody(req: Request) {
-  const chunks: Buffer[] = [];
-  let size = 0;
-  let tooBig = false;
-  for await (const chunk of req as AsyncIterable<Buffer>) {
-    size += chunk.length;
-    if (size > MAX_UPLOAD_BYTES) tooBig = true;
-    else chunks.push(chunk);
-  }
-  if (tooBig) throw new PayloadTooLargeException('A imagem passa de 15 MB');
-  if (!size) throw new BadRequestException('Nenhum arquivo recebido');
-  return Buffer.concat(chunks);
-}
 
 @Controller('api/campaigns/:campaignId')
 @UseGuards(SessionGuard, CampaignGuard)
@@ -50,7 +36,7 @@ export class MapsController {
     @Req() req: Request,
   ) {
     if (!req.headers['content-type']?.startsWith('image/')) throw new BadRequestException('Envie um arquivo de imagem');
-    return this.maps.create(member, query.name, query.folderId ?? null, await readBody(req));
+    return this.maps.create(member, query.name, query.folderId ?? null, await readBody(req, MAX_UPLOAD_BYTES));
   }
 
   @Get('maps/:mapId')

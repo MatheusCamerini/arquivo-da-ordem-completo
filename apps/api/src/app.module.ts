@@ -10,6 +10,8 @@ import { PrismaModule } from './common/prisma.service.js';
 import { RateLimiter } from './common/rate-limit.js';
 import { CharactersController } from './characters/characters.controller.js';
 import { CharactersService } from './characters/characters.service.js';
+import { RulesController } from './rules/rules.controller.js';
+import { RulesService } from './rules/rules.service.js';
 import { RollsController } from './rolls/rolls.controller.js';
 import { RollsService } from './rolls/rolls.service.js';
 import { MapsController } from './maps/maps.controller.js';
@@ -19,7 +21,7 @@ import { RealtimeGateway } from './realtime/realtime.gateway.js';
 
 @Module({
   imports: [PrismaModule],
-  controllers: [AuthController, CampaignsController, CharactersController, HealthController, MapsController, RollsController],
+  controllers: [AuthController, CampaignsController, CharactersController, HealthController, MapsController, RollsController, RulesController],
   providers: [
     AuthService,
     SessionService,
@@ -29,6 +31,7 @@ import { RealtimeGateway } from './realtime/realtime.gateway.js';
     CharactersService,
     MapsService,
     RollsService,
+    RulesService,
     RateLimiter,
     RealtimeGateway,
   ],

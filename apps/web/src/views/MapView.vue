@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { CATALOG, describeItem, KIND_NAMES } from '@ordem/rules';
-import { ServerEvents, type MapDto, type MapListDto, type MarkerDto, type MarkerItem, type MarkerStatusValue } from '@ordem/shared';
+import { ServerEvents, type CharacterSummaryDto, type MapDto, type MapListDto, type MarkerDto, type MarkerItem, type MarkerStatusValue } from '@ordem/shared';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { api, ApiError } from '../api';
@@ -13,6 +13,8 @@ const url = `/campaigns/${props.id}/maps/${props.mapId}`;
 const { busy, error, run } = useAction();
 const map = ref<MapDto | null>(null);
 const folders = ref<MapListDto['folders']>([]);
+/** Fichas que o mestre pode colocar num marcador. */
+const cast = ref<CharacterSummaryDto[]>([]);
 const master = computed(() => map.value?.fog !== undefined);
 let latest = 0;
 
@@ -21,7 +23,9 @@ async function refresh() {
   try {
     const data = await api<MapDto>('GET', url);
     const list = data.fog !== undefined ? await api<MapListDto>('GET', `/campaigns/${props.id}/maps`) : null;
+    const sheets = list ? await api<CharacterSummaryDto[]>('GET', `/campaigns/${props.id}/characters`) : [];
     if (request !== latest) return;
+    cast.value = sheets.filter((c) => c.kind !== 'PC');
     map.value = data;
     folders.value = list?.folders ?? [];
     if (selected.value && !data.markers.some((m) => m.id === selected.value)) close();
@@ -32,7 +36,7 @@ async function refresh() {
 }
 const socket = getSocket();
 const onChange = (e: { campaignId: string }) => e.campaignId === props.id && void refresh();
-const listeners = [['connect', refresh], [ServerEvents.mapChanged, onChange], [ServerEvents.accessRevoked, onChange]] as const;
+const listeners = [['connect', refresh], [ServerEvents.mapChanged, onChange], [ServerEvents.characterChanged, onChange], [ServerEvents.accessRevoked, onChange]] as const;
 onMounted(() => {
   for (const [event, fn] of listeners) socket.on(event, fn);
   void refresh();
@@ -115,6 +119,7 @@ const paintAll = (reveal: boolean) =>
 /* marcadores */
 interface Draft {
   title: string; publicText: string; secretText: string; status: MarkerStatusValue; items: MarkerItem[];
+  npcs: { characterId: string; released: boolean }[];
 }
 const selected = ref('');
 const draft = ref<Draft | null>(null);
@@ -125,6 +130,7 @@ function select(m: MarkerDto) {
     ? structuredClone({
         title: m.title, publicText: m.publicText ?? '', secretText: m.secretText ?? '', status: m.status,
         items: (m.items ?? []).map((i) => ({ name: i.name, description: i.description, released: !!i.released, catalogId: i.catalogId ?? null })),
+        npcs: (m.npcs ?? []).map((n) => ({ characterId: n.characterId!, released: !!n.released })),
       })
     : null;
 }
@@ -147,6 +153,13 @@ function click(event: PointerEvent) {
     const created = map.value?.markers.find((m) => m.id === id);
     if (created) select(created);
   });
+}
+const npcChoice = ref('');
+const sheetFor = (id: string) => cast.value.find((c) => c.id === id);
+const available = computed(() => cast.value.filter((c) => !draft.value?.npcs.some((n) => n.characterId === c.id)));
+function addNpc() {
+  if (npcChoice.value) draft.value!.npcs.push({ characterId: npcChoice.value, released: false });
+  npcChoice.value = '';
 }
 /** Item novo no ponto: do catálogo do sistema ou escrito pelo mestre. */
 const choice = ref('');
@@ -250,6 +263,26 @@ const radius = computed(() => Math.max(map.value!.width, map.value!.height) / 70
             </label>
             <label>O que os agentes encontram<textarea v-model="draft.publicText" rows="3" maxlength="3000"></textarea></label>
             <label>Segredo (só você lê)<textarea v-model="draft.secretText" rows="3" maxlength="3000"></textarea></label>
+            <h3>NPCs neste ponto</h3>
+            <p v-if="!cast.length" class="muted">Crie fichas de NPC ou ameaça na campanha para ligá-las aqui.</p>
+            <div v-for="(npc, i) in draft.npcs" :key="npc.characterId" class="npc">
+              <RouterLink class="who" :to="`/campanhas/${id}/fichas/${npc.characterId}`">
+                <img v-if="sheetFor(npc.characterId)?.portrait" class="avatar" :src="sheetFor(npc.characterId)!.portrait" alt="" referrerpolicy="no-referrer" />
+                {{ sheetFor(npc.characterId)?.name ?? 'Ficha' }}
+              </RouterLink>
+              <label class="check"><input v-model="npc.released" type="checkbox" />Jogadores veem</label>
+              <button type="button" class="link" @click="draft.npcs.splice(i, 1)">Remover</button>
+              <small v-if="npc.released && !sheetFor(npc.characterId)?.revealed" class="muted">Ficha não revelada: eles veem só o nome.</small>
+            </div>
+            <div v-if="available.length" class="row wrap">
+              <label class="grow">NPC ou ameaça
+                <select v-model="npcChoice">
+                  <option value="">Escolher…</option>
+                  <option v-for="c in available" :key="c.id" :value="c.id">{{ c.name }}</option>
+                </select>
+              </label>
+              <button type="button" class="ghost" :disabled="!npcChoice" @click="addNpc">Adicionar NPC</button>
+            </div>
             <h3>Itens neste ponto</h3>
             <div v-for="(item, i) in draft.items" :key="i" class="entry">
               <input v-model="item.name" required placeholder="Nome do item" aria-label="Nome do item" maxlength="80" />
@@ -278,6 +311,12 @@ const radius = computed(() => Math.max(map.value!.width, map.value!.height) / 70
           <h2>{{ marker.title }}</h2>
           <p v-if="marker.status !== 'DISCOVERED'" class="muted">Vocês ainda não investigaram este ponto.</p>
           <p v-else class="pre">{{ marker.publicText }}</p>
+          <div v-for="(npc, i) in marker.npcs" :key="i" class="npc-seen">
+            <img v-if="npc.portrait" class="portrait" :src="npc.portrait" :alt="`Imagem de ${npc.name}`" referrerpolicy="no-referrer" />
+            <RouterLink v-if="npc.characterId" :to="`/campanhas/${id}/fichas/${npc.characterId}`">{{ npc.name }}</RouterLink>
+            <strong v-else>{{ npc.name }}</strong>
+            <p v-if="npc.publicInfo" class="muted pre">{{ npc.publicInfo }}</p>
+          </div>
           <ul v-if="marker.items?.length" class="list">
             <li v-for="(item, i) in marker.items" :key="i">
               <span><strong>{{ item.name }}</strong><br /><span class="muted pre">{{ item.description }}</span></span>

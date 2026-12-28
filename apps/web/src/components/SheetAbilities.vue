@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import {
-  allows, ATTRIBUTES, CIRCLE_COST, ELEMENTS, PARANORMAL, POWERS, RITUALS, SKILLS,
+  allows, ATTRIBUTES, CIRCLE_COST, ELEMENTS, PARANORMAL, POWERS, RITUALS, SKILLS, summaryOf,
   type AttributeKey, type Derived, type Element, type Form, type InventoryItem, type Power, type Ritual,
 } from '@ordem/rules';
 import type { BuildData } from '@ordem/shared';
 import { computed, ref } from 'vue';
+import RitualInfo from './RitualInfo.vue';
 
 const props = defineProps<{ build: BuildData; derived: Derived; inventory: InventoryItem[]; strict: boolean }>();
 /** Na ficha restrita, só se oferece o que não quebra nenhuma regra. */
@@ -97,7 +98,7 @@ const typesFor = (current: string) => Object.entries(types).filter(
   </p>
   <ul class="list">
     <li v-for="p in powers" :key="p.id">
-      <span>{{ p.name }}<br /><small class="muted">{{ requirement(p) }}p. {{ p.page }}</small></span>
+      <span>{{ p.name }}<br /><small class="muted">{{ summaryOf(p.name) }}<br />{{ requirement(p) }}p. {{ p.page }}</small></span>
       <span v-if="p.repeatable" class="row">
         <button type="button" class="ghost" :disabled="!count(p.id)" :aria-label="`Remover ${p.name}`" @click="removeOne(p.id)">−</button>
         {{ count(p.id) }}
@@ -159,10 +160,12 @@ const typesFor = (current: string) => Object.entries(types).filter(
           <template v-if="r.discente"><br />Discente: {{ form(r, r.discente) }}</template>
           <template v-if="r.verdadeiro"><br />Verdadeiro: {{ form(r, r.verdadeiro) }}</template>
         </small>
+        <details class="more"><summary>O que faz</summary><RitualInfo :id="r.id" /></details>
       </span>
       <button v-if="removable(r.id)" type="button" class="link" :aria-label="`Esquecer ${r.name}`" @click="forget(r.id)">Remover</button>
     </li>
   </ul>
+  <details v-if="newRitual" class="more" open><summary>O que faz o ritual escolhido</summary><RitualInfo :id="newRitual" /></details>
   <div v-if="circles.length" class="row wrap">
     <label class="grow">Aprender ritual de classe
       <select v-model="newRitual">

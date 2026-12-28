@@ -4,6 +4,7 @@ import { z } from 'zod';
 export * from './character.js';
 export * from './map.js';
 export * from './rolls.js';
+export * from './rules.js';
 
 export const email = z.string().trim().toLowerCase().email('E-mail inválido').max(200);
 export const password = z.string().min(10, 'A senha precisa de ao menos 10 caracteres').max(128);

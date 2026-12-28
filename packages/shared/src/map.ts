@@ -26,20 +26,30 @@ export const markerItemSchema = z.object({
   catalogId: z.string().max(60).nullable().default(null),
 });
 export type MarkerItem = z.infer<typeof markerItemSchema>;
+/** NPC ou ameaça colocado num ponto; "released" mostra o nome aos jogadores. */
+export const markerNpcSchema = z.strictObject({ characterId: z.uuid(), released: z.boolean().default(false) });
 export const markerSchema = z.strictObject({
   x: coordinate, y: coordinate, title: name,
   publicText: text.default(''), secretText: text.default(''),
   status: markerStatus.default('HIDDEN'),
   items: z.array(markerItemSchema).max(30).default([]),
+  npcs: z.array(markerNpcSchema).max(20).default([]),
 });
 export const updateMarkerSchema = z.strictObject({
   x: coordinate.optional(), y: coordinate.optional(), title: name.optional(),
   publicText: text.optional(), secretText: text.optional(),
   status: markerStatus.optional(),
   items: z.array(markerItemSchema).max(30).optional(),
+  npcs: z.array(markerNpcSchema).max(20).optional(),
 });
 
+/** O jogador só recebe characterId, retrato e texto se a ficha foi revelada. */
+export interface MarkerNpcDto {
+  name: string; characterId?: string; portrait?: string; publicInfo?: string;
+  released?: boolean; revealed?: boolean;
+}
 export interface MarkerDto {
+  npcs?: MarkerNpcDto[];
   id: string; x: number; y: number; title: string; status: MarkerStatusValue;
   publicText?: string;
   /** Só o mestre recebe. */

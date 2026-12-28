@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import {
   allows, ATTRIBUTES, CLASSES, ELEMENTS, mandatorySkills, NEX_LEVELS, ORIGINS, SKILLS, TRAILS,
-  type AttributeKey, type Derived, type InventoryItem,
-} from '@ordem/rules';
+  type AttributeKey, type Derived, type InventoryItem, summaryOf } from '@ordem/rules';
 import type { BuildData } from '@ordem/shared';
 import { computed } from 'vue';
 
@@ -101,12 +100,12 @@ const adjusts = { pv: 'PV máximo', pe: 'PE máximo', san: 'SAN máxima', defens
   </div>
 
   <h3>Habilidades recebidas</h3>
-  <ul class="list">
-    <li v-for="f in derived.features" :key="f.source + f.name">
-      <span>{{ f.name }}</span><span class="muted">{{ f.source }} · p. {{ f.page }}</span>
-    </li>
-    <li v-if="!derived.features.length" class="muted">Escolha origem e classe.</li>
-  </ul>
+  <p v-if="!derived.features.length" class="muted">Escolha origem e classe.</p>
+  <p v-else class="muted">Toque no nome para ler o que faz.</p>
+  <details v-for="f in derived.features" :key="f.source + f.name" class="ability">
+    <summary><strong>{{ f.name }}</strong><span class="muted">{{ f.source }} · p. {{ f.page }}</span></summary>
+    <p>{{ summaryOf(f.name) }}</p>
+  </details>
 
   <details v-if="!strict || master">
     <summary>Ajustes manuais (itens, rituais, decisão do mestre)</summary>

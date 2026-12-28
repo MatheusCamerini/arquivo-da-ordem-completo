@@ -10,6 +10,8 @@ const count = z.number().int().min(0).max(9999);
 export const profileSchema = z.object({
   playerName: line(60), age: line(20), rank: line(60),
   history: text, appearance: text, personality: text, traits: text,
+  /** Descrição que a pessoa escreve para cada habilidade, pelo nome dela. */
+  abilityNotes: z.record(line(120), z.string().max(2000)).default({}),
 });
 export const buildSchema = z.object({
   classId: line(60).nullable(),
@@ -71,7 +73,7 @@ export type Statblock = z.infer<typeof statblockSchema>;
 export interface SheetData { profile: Profile; build: BuildData; gear: Gear; notes: Notes; statblock: Statblock }
 
 export const emptySheet = (): SheetData => ({
-  profile: { playerName: '', age: '', rank: '', history: '', appearance: '', personality: '', traits: '' },
+  profile: { playerName: '', age: '', rank: '', history: '', appearance: '', personality: '', traits: '', abilityNotes: {} },
   build: {
     classId: null, originId: null, trailId: null, nex: 5,
     attributes: { agi: 1, for: 1, int: 1, pre: 1, vig: 1 },
@@ -123,6 +125,8 @@ export interface CharacterSummaryDto {
   revealed?: boolean;
   vitals?: { pv: Vital; pe: Vital; san: Vital };
   publicInfo?: string;
+  /** Endereço do retrato; só vem para quem pode ver a ficha. */
+  portrait?: string;
 }
 export interface CharacterDto extends CharacterSummaryDto {
   version?: number;
@@ -131,3 +135,19 @@ export interface CharacterDto extends CharacterSummaryDto {
   derived?: Derived | null;
   can?: { profile: boolean; build: boolean; gear: boolean; vitals: boolean; delete: boolean; manage: boolean };
 }
+
+const bar = z.object({ current: count, temp: count });
+/** Arquivo gerado por "Exportar → Cópia em JSON". */
+export const importCharacterSchema = z.object({
+  format: z.literal('arquivo-da-ordem/ficha', 'Este não é um arquivo de ficha deste site'),
+  version: z.literal(1),
+  name: line(80).min(1),
+  kind: kindSchema,
+  vitals: z.object({ pv: bar, pe: bar, san: bar }).optional(),
+  sheet: z.object({ profile: profileSchema, build: buildSchema, gear: gearSchema, notes: notesSchema, statblock: statblockSchema }),
+});
+
+export const MAX_PORTRAIT_BYTES = 5 * 1024 * 1024;
+export const imageLinkSchema = z.strictObject({
+  url: z.url({ protocol: /^https$/, error: 'Use um link que comece com https://' }).max(500),
+});

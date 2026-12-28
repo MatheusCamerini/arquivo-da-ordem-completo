@@ -1,14 +1,16 @@
+import sharp from 'sharp';
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { compute, worsened, type Derived } from '@ordem/rules';
 import {
   emptySheet, type CharacterDto, type CharacterKind, type CharacterSummaryDto, type SheetData,
-  type createCharacterSchema, type updateCharacterSchema, type vitalsSchema,
+  type createCharacterSchema, type importCharacterSchema, type updateCharacterSchema, type vitalsSchema,
 } from '@ordem/shared';
 import type { z } from 'zod';
 import type { Membership } from '../campaigns/campaign.guard.js';
 import { PrismaService } from '../common/prisma.service.js';
 import { Prisma, type Character } from '../generated/client.js';
 import { RealtimeGateway } from '../realtime/realtime.gateway.js';
+import { portraitOf, portraitSelect } from './portrait.js';
 
 const MAX_PER_PLAYER = 10;
 const STATS = ['pv', 'pe', 'san'] as const;
@@ -56,7 +58,7 @@ export class CharactersService {
   }
 
   /** Quem não pode ver recebe 404, como se a ficha não existisse. */
-  private assertVisible(c: Character | null | undefined, m: Membership): Character {
+  private assertVisible<T extends Character>(c: T | null | undefined, m: Membership): T {
     if (!c || c.campaignId !== m.campaignId || !(this.hasFullAccess(c, m) || c.revealed)) {
       throw new NotFoundException('Ficha não encontrada');
     }
@@ -64,8 +66,8 @@ export class CharactersService {
   }
 
   /** Resposta montada campo a campo conforme o acesso. */
-  private summary(c: Character, m: Membership): CharacterSummaryDto {
-    const base = { id: c.id, name: c.name, kind: c.kind };
+  private summary(c: Character & { image?: { url: string | null; updatedAt: Date } | null }, m: Membership): CharacterSummaryDto {
+    const base = { id: c.id, name: c.name, kind: c.kind, portrait: portraitOf(c) };
     if (!this.hasFullAccess(c, m)) return { ...base, access: 'public', publicInfo: c.publicInfo };
     const max = maxima(c.kind, sheetOf(c));
     return {
@@ -102,12 +104,14 @@ export class CharactersService {
         ...(m.role === 'MASTER' ? {} : { OR: [{ ownerId: m.userId, kind: 'PC' }, { revealed: true }] }),
       },
       orderBy: { createdAt: 'asc' },
+      include: { image: portraitSelect },
     });
     return rows.map((c) => this.summary(c, m));
   }
 
   async get(m: Membership, id: string): Promise<CharacterDto> {
-    const c = this.assertVisible(await this.db.character.findUnique({ where: { id } }), m);
+    const c = this.assertVisible(
+      await this.db.character.findUnique({ where: { id }, include: { image: portraitSelect } }), m);
     const summary = this.summary(c, m);
     if (summary.access === 'public') return summary;
     const sheet = sheetOf(c);
@@ -152,6 +156,93 @@ export class CharactersService {
     });
     this.realtime.characterChanged(m.campaignId, c.id, c.ownerId, false);
     return { id: c.id };
+  }
+
+  /**
+   * Cria uma ficha nova a partir de um arquivo exportado. Do jogador, o arquivo
+   * vale como qualquer edição dele: modo restrito, sem prestígio nem bônus.
+   */
+  async import(m: Membership, file: z.output<typeof importCharacterSchema>) {
+    const isMaster = m.role === 'MASTER';
+    if (!isMaster && file.kind !== 'PC') throw new ForbiddenException('Apenas o mestre importa NPCs e ameaças');
+    const ownerId = isMaster ? null : m.userId;
+    const sheet: SheetData = JSON.parse(JSON.stringify(file.sheet));
+    if (!isMaster) {
+      const owned = await this.db.character.count({ where: { campaignId: m.campaignId, ownerId: m.userId } });
+      if (owned >= MAX_PER_PLAYER) throw new BadRequestException('Limite de fichas atingido nesta campanha');
+      const empty = emptySheet();
+      sheet.build.free = false;
+      sheet.build.prestige = 0;
+      sheet.build.adjust = empty.build.adjust;
+      for (const skill of Object.values(sheet.build.skills)) skill.bonus = 0;
+      sheet.statblock = empty.statblock;
+      enforceRules(empty, sheet, false, false);
+    }
+    const max = maxima(file.kind, sheet);
+    // Só o mestre restaura PV, PE e SAN do arquivo, sempre dentro do máximo.
+    const vitals = Object.fromEntries(STATS.flatMap((stat) => {
+      const saved = isMaster ? file.vitals?.[stat] : undefined;
+      return [[stat, saved ? Math.min(saved.current, max[stat]) : max[stat]], [`${stat}Temp`, saved?.temp ?? 0]];
+    })) as Record<'pv' | 'pe' | 'san' | 'pvTemp' | 'peTemp' | 'sanTemp', number>;
+    const c = await this.db.character.create({
+      data: {
+        campaignId: m.campaignId, kind: file.kind, name: file.name, ownerId,
+        inCreation: !isMaster,
+        data: sheet as unknown as Prisma.InputJsonValue,
+        ...vitals,
+      },
+    });
+    this.realtime.characterChanged(m.campaignId, c.id, c.ownerId, false);
+    return { id: c.id };
+  }
+
+  async image(m: Membership, id: string) {
+    this.assertVisible(await this.db.character.findUnique({ where: { id } }), m);
+    const row = await this.db.characterImage.findUnique({ where: { characterId: id }, select: { data: true } });
+    if (!row?.data) throw new NotFoundException('Esta ficha não tem imagem');
+    return Buffer.from(row.data);
+  }
+
+  /** Retrato: o mestre em qualquer ficha; o jogador só na própria. */
+  async assertCanSetImage(m: Membership, id: string) {
+    const c = this.assertVisible(await this.db.character.findUnique({ where: { id } }), m);
+    if (!this.hasFullAccess(c, m)) throw new ForbiddenException('Você não pode editar esta ficha');
+    return c;
+  }
+
+  private async saveImage(m: Membership, id: string, image: { data: Uint8Array<ArrayBuffer> | null; url: string | null }) {
+    const c = await this.assertCanSetImage(m, id);
+    await this.db.characterImage.upsert({
+      where: { characterId: id },
+      create: { characterId: id, ...image },
+      update: image,
+    });
+    this.realtime.characterChanged(m.campaignId, id, c.ownerId, c.revealed);
+  }
+
+  async upload(m: Membership, id: string, file: Buffer) {
+    // Sempre decodifica e regrava: metadados e o arquivo original são descartados.
+    let data: Buffer;
+    try {
+      const input = sharp(file, { limitInputPixels: 40_000_000 });
+      const { format } = await input.metadata();
+      if (!format || !['jpeg', 'png', 'webp'].includes(format)) throw new Error('formato');
+      data = await input.rotate().resize({ width: 640, height: 640, fit: 'inside', withoutEnlargement: true })
+        .webp({ quality: 80 }).toBuffer();
+    } catch {
+      throw new BadRequestException('Envie uma imagem JPG, PNG ou WebP válida');
+    }
+    await this.saveImage(m, id, { data: new Uint8Array(data), url: null });
+  }
+
+  link(m: Membership, id: string, url: string) {
+    return this.saveImage(m, id, { data: null, url });
+  }
+
+  async removeImage(m: Membership, id: string) {
+    const c = await this.assertCanSetImage(m, id);
+    await this.db.characterImage.deleteMany({ where: { characterId: id } });
+    this.realtime.characterChanged(m.campaignId, id, c.ownerId, c.revealed);
   }
 
   /** Trava a linha para que duas alterações simultâneas não se sobrescrevam. */

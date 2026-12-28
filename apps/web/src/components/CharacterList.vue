@@ -55,6 +55,24 @@ const create = () =>
     });
     await router.push(`/campanhas/${props.campaign.id}/fichas/${id}`);
   });
+/** Cria uma ficha nova a partir do JSON exportado; nenhuma ficha existente é alterada. */
+async function importFile(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  await run(async () => {
+    let data: unknown;
+    try {
+      if (file.size > 380_000) throw new Error();
+      data = JSON.parse(await file.text());
+    } catch {
+      throw new Error('Este arquivo não é uma cópia em JSON de uma ficha.');
+    }
+    const { id } = await api<{ id: string }>('POST', `/campaigns/${props.campaign.id}/characters/import`, data);
+    await router.push(`/campanhas/${props.campaign.id}/fichas/${id}`);
+  });
+}
 const ownerName = (id?: string | null) => props.campaign.members.find((m) => m.userId === id)?.name;
 </script>
 
@@ -66,7 +84,9 @@ const ownerName = (id?: string | null) => props.campaign.members.find((m) => m.u
     <p v-else-if="!characters.length" class="muted">Nenhuma ficha ainda.</p>
     <ul v-else class="list">
       <li v-for="c in characters" :key="c.id">
-        <RouterLink :to="`/campanhas/${campaign.id}/fichas/${c.id}`">{{ c.name }}</RouterLink>
+        <RouterLink class="who" :to="`/campanhas/${campaign.id}/fichas/${c.id}`">
+          <img v-if="c.portrait" class="avatar" :src="c.portrait" alt="" referrerpolicy="no-referrer" />{{ c.name }}
+        </RouterLink>
         <span v-if="c.vitals && !c.vitals.pv.max" class="muted">sem classe definida</span>
         <span v-else-if="c.vitals" class="muted">
           PV {{ c.vitals.pv.current }}/{{ c.vitals.pv.max }}
@@ -97,5 +117,9 @@ const ownerName = (id?: string | null) => props.campaign.members.find((m) => m.u
       </label>
       <button :disabled="busy">Criar ficha</button>
     </form>
+    <label class="import">Importar ficha (cópia em JSON)
+      <input type="file" accept=".json,application/json" :disabled="busy" @change="importFile" />
+      <span class="muted">{{ master ? 'Cria uma ficha nova, sem dono.' : 'Cria uma ficha nova sua. Bônus dados pelo mestre não vêm junto.' }}</span>
+    </label>
   </section>
 </template>

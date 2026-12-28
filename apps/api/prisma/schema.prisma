@@ -20,6 +20,7 @@ enum CharacterKind {
 }
 
 model Character {
+  image      CharacterImage?
   id         String        @id @default(uuid()) @db.Uuid
   campaignId String        @db.Uuid
   campaign   Campaign      @relation(fields: [campaignId], references: [id], onDelete: Cascade)
@@ -100,6 +101,7 @@ model MapMarker {
   secretText String       @default("")
   status     MarkerStatus @default(HIDDEN)
   items      Json
+  npcs       Json         @default("[]")
   createdAt  DateTime     @default(now())
 
   @@index([mapId])
@@ -154,6 +156,7 @@ model Campaign {
   maps           GameMap[]
   mapFolders     MapFolder[]
   rolls DiceRoll[]
+  rules          CampaignRule[]
 }
 
 model CampaignMember {
@@ -199,4 +202,27 @@ model DiceRoll {
   createdAt   DateTime  @default(now())
 
   @@index([campaignId, createdAt])
+}
+
+/// Regras da mesa, escritas pelo mestre.
+model CampaignRule {
+  id         String   @id @default(uuid()) @db.Uuid
+  campaignId String   @db.Uuid
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  title      String
+  body       String
+  visible    Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([campaignId])
+}
+
+/// Retrato: arquivo enviado (data) ou link externo (url).
+model CharacterImage {
+  characterId String    @id @db.Uuid
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  data        Bytes?
+  url         String?
+  updatedAt   DateTime  @updatedAt
 }

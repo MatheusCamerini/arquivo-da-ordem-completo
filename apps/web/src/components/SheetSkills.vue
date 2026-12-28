@@ -41,9 +41,10 @@ const roll = (key: string) => {
     <template v-if="strict">Ficha restrita: quando as vagas acabam, os outros graus somem da lista.</template>
   </p>
   <ul class="list skills">
-    <li v-for="s in SKILLS" :key="s.key">
+    <li v-for="s in SKILLS" :key="s.key" :class="{ trained: degree(s.key) > 0 }">
       <span class="name">
         {{ s.name }}{{ s.trainedOnly ? '*' : '' }}
+        <span v-if="degree(s.key)" class="badge">{{ DEGREE_NAMES[degree(s.key)] }}</span>
         <small class="muted">{{ ATTRIBUTES[s.attribute].slice(0, 3) }}{{ s.loadPenalty ? ' · C' : '' }}{{ s.kit ? ' · K' : '' }}</small>
       </span>
       <select :value="build.skills[s.key]?.degree ?? 0" :aria-label="`Treino em ${s.name}`" @change="set(s.key, 'degree', $event)">

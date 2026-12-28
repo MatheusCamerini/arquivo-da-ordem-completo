@@ -68,6 +68,7 @@ const leave = () =>
       <h1>{{ campaign.name }}</h1>
       <span class="tag" :class="{ off: !connected }">{{ connected ? 'Ao vivo' : 'Reconectando…' }}</span>
     </div>
+    <p><RouterLink :to="`/campanhas/${id}/regras`">Consultar regras</RouterLink></p>
     <CharacterList :key="campaign.id" :campaign="campaign" />
     <MapList :key="'m' + campaign.id" :campaign="campaign" />
     <section class="panel">

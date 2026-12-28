@@ -4,6 +4,7 @@ import CampaignView from './views/CampaignView.vue';
 import CampaignsView from './views/CampaignsView.vue';
 import CharacterView from './views/CharacterView.vue';
 import MapView from './views/MapView.vue';
+import RulesView from './views/RulesView.vue';
 import LoginView from './views/LoginView.vue';
 import ResetView from './views/ResetView.vue';
 
@@ -16,6 +17,7 @@ export const router = createRouter({
     { path: '/campanhas/:id', component: CampaignView, props: true },
     { path: '/campanhas/:id/fichas/:characterId', component: CharacterView, props: true },
     { path: '/campanhas/:id/mapas/:mapId', component: MapView, props: true },
+    { path: '/campanhas/:id/regras', component: RulesView, props: true },
     { path: '/convite/:code', component: CampaignsView, props: true },
     { path: '/:rest(.*)', redirect: '/' },
   ],

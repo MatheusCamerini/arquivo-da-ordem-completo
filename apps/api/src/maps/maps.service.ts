@@ -1,16 +1,18 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type {
-  fogSchema, MapDto, MapListDto, MapSummaryDto, MarkerDto, MarkerItem, markerSchema,
+  fogSchema, MapDto, MapListDto, MapSummaryDto, MarkerDto, MarkerItem, MarkerNpcDto, markerSchema,
   updateMapSchema, updateMarkerSchema,
 } from '@ordem/shared';
 import sharp from 'sharp';
 import type { z } from 'zod';
 import type { Membership } from '../campaigns/campaign.guard.js';
+import { portraitOf, portraitSelect } from '../characters/portrait.js';
 import { PrismaService } from '../common/prisma.service.js';
 import type { GameMap, MapMarker, Prisma } from '../generated/client.js';
 import { RealtimeGateway } from '../realtime/realtime.gateway.js';
 import { gridOf, isRevealed, mask } from './fog.js';
 
+type NpcLink = { characterId: string; released: boolean };
 const MAX_MAPS = 40;
 const MAX_FOLDERS = 30;
 const MAX_MARKERS = 200;
@@ -53,13 +55,39 @@ export class MapsService {
     return m.role === 'MASTER' ? { ...base, visible: map.visible, folderId: map.folderId } : base;
   }
 
-  private marker(row: MapMarker, m: Membership): MarkerDto {
+  /** Fichas citadas nos marcadores, sempre limitadas à campanha. */
+  private async npcsOf(m: Membership, rows: MapMarker[]) {
+    const ids = [...new Set(rows.flatMap((r) => (r.npcs as unknown as NpcLink[]).map((n) => n.characterId)))];
+    const found = await this.db.character.findMany({
+      where: { campaignId: m.campaignId, id: { in: ids } },
+      select: { id: true, campaignId: true, name: true, revealed: true, publicInfo: true, image: portraitSelect },
+    });
+    return new Map(found.map((c) => [c.id, c]));
+  }
+
+  /**
+   * Liberado no marcador: o jogador vê o nome. Retrato e texto só com a ficha
+   * revelada. Fichas excluídas simplesmente somem da lista.
+   */
+  private npcList(row: MapMarker, m: Membership, known: Awaited<ReturnType<MapsService['npcsOf']>>) {
+    return (row.npcs as unknown as NpcLink[]).flatMap(({ characterId, released }): MarkerNpcDto[] => {
+      const c = known.get(characterId);
+      if (!c) return [];
+      const open = { characterId, portrait: portraitOf(c), publicInfo: c.publicInfo };
+      if (m.role === 'MASTER') return [{ name: c.name, ...open, released, revealed: c.revealed }];
+      if (!released) return [];
+      return [{ name: c.name, ...(c.revealed ? open : {}) }];
+    });
+  }
+
+  private marker(row: MapMarker, m: Membership, known: Awaited<ReturnType<MapsService['npcsOf']>>): MarkerDto {
     const items = row.items as unknown as MarkerItem[];
     const { id, x, y, title, status, publicText, secretText } = row;
-    if (m.role === 'MASTER') return { id, x, y, title, status, publicText, secretText, items };
+    const npcs = this.npcList(row, m, known);
+    if (m.role === 'MASTER') return { id, x, y, title, status, publicText, secretText, items, npcs };
     if (status !== 'DISCOVERED') return { id, x, y, title, status };
     return {
-      id, x, y, title, status, publicText,
+      id, x, y, title, status, publicText, npcs,
       items: items.filter((i) => i.released).map(({ name, description }) => ({ name, description })),
     };
   }
@@ -92,7 +120,7 @@ export class MapsService {
       cellSize: map.cellSize,
       ...gridOf(map),
       ...(master ? { fog: Array.from(map.fog).join('') } : {}),
-      markers: markers.map((r) => this.marker(r, m)),
+      markers: await this.npcsOf(m, markers).then((known) => markers.map((r) => this.marker(r, m, known))),
     };
   }
 
@@ -201,9 +229,19 @@ export class MapsService {
     if (x >= map.width || y >= map.height) throw new BadRequestException('Marcador fora do mapa');
   }
 
+  private async assertNpcs(m: Membership, links: NpcLink[] | undefined) {
+    if (!links?.length) return;
+    const ids = [...new Set(links.map((n) => n.characterId))];
+    const count = await this.db.character.count({
+      where: { campaignId: m.campaignId, id: { in: ids }, kind: { in: ['NPC', 'THREAT'] } },
+    });
+    if (ids.length !== links.length || count !== ids.length) throw new BadRequestException('NPC inválido neste marcador');
+  }
+
   async addMarker(m: Membership, mapId: string, input: z.output<typeof markerSchema>) {
     const map = await this.find(m, mapId);
     this.assertInside(map, input.x, input.y);
+    await this.assertNpcs(m, input.npcs);
     if ((await this.db.mapMarker.count({ where: { mapId } })) >= MAX_MARKERS) {
       throw new BadRequestException('Limite de marcadores neste mapa');
     }
@@ -222,6 +260,7 @@ export class MapsService {
     const map = await this.find(m, mapId);
     const before = await this.findMarker(mapId, markerId);
     this.assertInside(map, input.x ?? before.x, input.y ?? before.y);
+    await this.assertNpcs(m, input.npcs);
     const after = await this.db.mapMarker.update({ where: { id: markerId }, data: input });
     const playersToo = map.visible && (before.status !== 'HIDDEN' || after.status !== 'HIDDEN');
     this.realtime.mapChanged(m.campaignId, mapId, playersToo);

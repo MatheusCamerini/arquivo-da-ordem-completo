@@ -2,6 +2,7 @@
 import { reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { api } from '../api';
+import PasswordInput from '../components/PasswordInput.vue';
 import { useSession } from '../stores/session';
 import { useAction } from '../useAction';
 
@@ -37,7 +38,7 @@ const generate = () =>
       <h1>Nova senha</h1>
       <p v-if="done">Senha alterada. <RouterLink to="/entrar">Entrar</RouterLink></p>
       <form v-else @submit.prevent="reset">
-        <label>Nova senha<input v-model="form.password" type="password" required minlength="10" autocomplete="new-password" /></label>
+        <label>Nova senha<PasswordInput v-model="form.password" required minlength="10" autocomplete="new-password" /></label>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <button :disabled="busy">Salvar</button>
       </form>
@@ -46,7 +47,7 @@ const generate = () =>
       <h1>Gerar link de redefinição</h1>
       <form @submit.prevent="generate">
         <label>E-mail da conta<input v-model="form.email" type="email" required /></label>
-        <label>Chave de administração<input v-model="form.adminKey" type="password" required autocomplete="off" /></label>
+        <label>Chave de administração<PasswordInput v-model="form.adminKey" required autocomplete="off" /></label>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <button :disabled="busy">Gerar link</button>
       </form>

@@ -1,8 +1,10 @@
-import { Body, Controller, Delete, Get, HttpCode, Inject, Param, ParseUUIDPipe, Patch, Post, UseGuards } from '@nestjs/common';
-import { createCharacterSchema, updateCharacterSchema, vitalsSchema } from '@ordem/shared';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Inject, Param, ParseUUIDPipe, Patch, Post, Put, Req, Res, UseGuards } from '@nestjs/common';
+import { createCharacterSchema, imageLinkSchema, importCharacterSchema, MAX_PORTRAIT_BYTES, updateCharacterSchema, vitalsSchema } from '@ordem/shared';
+import type { Request, Response } from 'express';
 import type { z } from 'zod';
 import { SessionGuard } from '../auth/session.guard.js';
 import { CampaignGuard, Member, type Membership } from '../campaigns/campaign.guard.js';
+import { readBody } from '../common/read-body.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { CharactersService } from './characters.service.js';
 
@@ -22,6 +24,45 @@ export class CharactersController {
     @Body(new ZodPipe(createCharacterSchema)) body: z.output<typeof createCharacterSchema>,
   ) {
     return this.characters.create(member, body);
+  }
+
+  /** Cria uma ficha nova a partir do JSON exportado. */
+  @Post('import')
+  import(
+    @Member() member: Membership,
+    @Body(new ZodPipe(importCharacterSchema)) body: z.output<typeof importCharacterSchema>,
+  ) {
+    return this.characters.import(member, body);
+  }
+
+  @Get(':id/image')
+  async image(@Member() member: Membership, @Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
+    const data = await this.characters.image(member, id);
+    res.set({ 'Content-Type': 'image/webp', 'Cache-Control': 'private, no-store' }).send(data);
+  }
+
+  @Post(':id/image')
+  @HttpCode(204)
+  async upload(@Member() member: Membership, @Param('id', ParseUUIDPipe) id: string, @Req() req: Request) {
+    if (!req.headers['content-type']?.startsWith('image/')) throw new BadRequestException('Envie um arquivo de imagem');
+    await this.characters.assertCanSetImage(member, id);
+    return this.characters.upload(member, id, await readBody(req, MAX_PORTRAIT_BYTES));
+  }
+
+  @Put(':id/image-link')
+  @HttpCode(204)
+  link(
+    @Member() member: Membership,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(imageLinkSchema)) body: z.output<typeof imageLinkSchema>,
+  ) {
+    return this.characters.link(member, id, body.url);
+  }
+
+  @Delete(':id/image')
+  @HttpCode(204)
+  removeImage(@Member() member: Membership, @Param('id', ParseUUIDPipe) id: string) {
+    return this.characters.removeImage(member, id);
   }
 
   @Get(':id')

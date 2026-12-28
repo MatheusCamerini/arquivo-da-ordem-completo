@@ -157,3 +157,47 @@ legend { font-size: .85rem; color: var(--muted); }
 .roll-log li { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .55rem 0; border-bottom: 1px solid #1d444c99; }
 .roll-log .roll-total { font-size: 2rem; min-width: 3.5rem; }
 @media (prefers-reduced-motion: reduce) { .roll-stage .roll-result { animation: none; } }
+
+/* senha, perícias treinadas, favoritas, exportar */
+.password { position: relative; display: block; }
+.password input { padding-right: 3rem; }
+.password button { position: absolute; top: 0; bottom: 0; right: 0; display: flex; align-items: center; padding: 0 .8rem; background: none; border: 0; color: var(--muted); }
+.password button[aria-pressed='true'] { color: var(--accent); }
+.list.skills li.trained { background: #1c7f7c2e; box-shadow: inset 3px 0 0 var(--accent); padding-left: .65rem; padding-right: .4rem; }
+.list.skills li.trained .name { font-weight: 700; color: var(--accent); }
+.badge { display: inline-block; margin-left: .35rem; padding: 0 .45rem; border-radius: 999px; background: var(--accent-deep); color: #fff; font-size: .72rem; font-weight: 600; }
+.skill-roll { display: flex; gap: .25rem; min-width: 0; }
+.roll-grid .skill-roll > button.ghost { flex: 1; min-width: 0; }
+.roll-grid .skill-roll.trained > button.ghost { border-color: var(--accent); background: #1c7f7c33; font-weight: 700; }
+.roll-grid .skill-roll > button.star { background: none; border: 0; color: var(--muted); padding: 0 .5rem; font-size: 1.2rem; }
+.roll-grid .skill-roll > button.star[aria-pressed='true'] { color: var(--warn); }
+.quick-roll { align-items: flex-end; margin-bottom: .85rem; }
+.export { margin-top: .75rem; align-items: center; }
+
+/* habilidades e regras */
+h3.first { margin-top: 0; }
+.ability { border-bottom: 1px solid #1d444c99; padding: .55rem 0; }
+.ability summary { cursor: pointer; overflow-wrap: anywhere; }
+.ability summary .muted { margin-left: .6rem; }
+.ability p { margin: .4rem 0; max-width: 75ch; }
+.search { margin-bottom: .25rem; }
+.house-rule { border-bottom: 1px solid #1d444c99; padding: .65rem 0; overflow-wrap: anywhere; }
+.house-rule p { margin: .3rem 0 0; }
+.rule-form { margin: 1rem 0 0; }
+.import { margin-top: 1rem; }
+.list li > a { min-width: 7rem; }
+
+/* retratos e NPCs */
+.portrait-block { margin-bottom: .85rem; }
+.portrait { display: block; max-width: min(14rem, 100%); max-height: 18rem; border-radius: 14px; border: 1px solid var(--line); margin-bottom: .5rem; }
+.who { display: inline-flex; align-items: center; gap: .55rem; }
+.avatar { width: 2.4rem; height: 2.4rem; flex-shrink: 0; object-fit: cover; border-radius: 50%; border: 1px solid var(--line); }
+.npc { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; border-bottom: 1px solid #1d444c99; padding: .5rem 0; }
+.npc small { flex-basis: 100%; }
+.npc-seen { margin-bottom: .85rem; overflow-wrap: anywhere; }
+.ability summary strong + .muted { margin-left: .6rem; }
+.ritual-info p { margin: .3rem 0; max-width: 75ch; }
+.more summary { cursor: pointer; color: var(--accent); font-size: .9rem; }
+.list li > span:has(.more) { flex: 1; min-width: 0; }
+.roll-mode { align-items: center; margin-bottom: .75rem; }
+.roll-mode .segmented button { padding: .4rem .65rem; }

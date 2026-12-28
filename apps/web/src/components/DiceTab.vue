@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ATTRIBUTES, compute, SKILLS, testPool, type AttributeKey } from '@ordem/rules';
 import type { RollDto, RollInput, SheetData } from '@ordem/shared';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { api } from '../api';
 import { useAction } from '../useAction';
 import RollLog from './RollLog.vue';
@@ -25,6 +25,8 @@ const critical = ref(false);
 const secret = ref(props.master);
 const custom = ref('');
 const customLabel = ref('');
+const modes = { normal: 'Normal', vantagem: 'Vantagem', desvantagem: 'Desvantagem' } as const;
+const rollMode = ref<keyof typeof modes>('normal');
 
 type Choice = RollInput extends infer T ? (T extends RollInput ? Omit<T, 'version' | 'dice' | 'bonus' | 'secret'> : never) : never;
 const roll = (choice: Choice) =>
@@ -57,10 +59,36 @@ const skills = computed(() => SKILLS.map((s) => {
   return {
     ...r,
     name: s.name,
+    trained: (props.sheet.build.skills[s.key]?.degree ?? 0) > 0,
     value: props.sheet.build.attributes[s.attribute],
     allowed: r.usable || !!props.sheet.build.free || props.master,
   };
 }));
+/** Favoritas ficam guardadas neste navegador, uma lista por ficha. */
+const storageKey = `favoritas:${props.characterId}`;
+function load(): string[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(storageKey) ?? '[]');
+    return Array.isArray(saved) ? saved.filter((k): k is string => typeof k === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+const favorites = ref(load());
+watch(favorites, (list) => {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(list));
+  } catch {
+    // Navegação privada: vale só até fechar a página.
+  }
+});
+const toggleFavorite = (key: string) =>
+  (favorites.value = favorites.value.includes(key) ? favorites.value.filter((k) => k !== key) : [...favorites.value, key]);
+/** Favoritas primeiro, na ordem da ficha. */
+const groups = computed(() => [
+  { title: 'Favoritas', list: skills.value.filter((s) => favorites.value.includes(s.key)) },
+  { title: 'Perícias', list: skills.value.filter((s) => !favorites.value.includes(s.key)) },
+].filter((g) => g.list.length));
 const attributeOf = (a: { takeWorst: boolean; dice: number }) => (a.takeWorst ? 0 : a.dice);
 const damageText = (d: { count: number; faces: number; flat: number }, times: number) =>
   `${d.count * times}d${d.faces}${d.flat ? signed(d.flat) : ''}`;
@@ -75,8 +103,20 @@ const damageText = (d: { count: number; faces: number; flat: number }, times: nu
   </div>
   <p v-if="error" class="error" role="alert">{{ error }}</p>
 
+  <form class="row wrap quick-roll" @submit.prevent="roll({ kind: 'custom', expression: custom, label: customLabel, mode: rollMode })">
+    <label class="grow">Rolagem livre<input v-model="custom" placeholder="ex.: 3d4+10, 1d20-2, 2d6+1d4" maxlength="60" required /></label>
+    <label class="grow">Para quê (opcional)<input v-model="customLabel" maxlength="60" /></label>
+    <button :disabled="busy">Rolar</button>
+  </form>
+  <div class="row wrap roll-mode">
+    <div class="segmented" role="group" aria-label="Vantagem na rolagem livre">
+      <button v-for="(text, key) in modes" :key="key" type="button" :class="{ active: rollMode === key }" :aria-pressed="rollMode === key" @click="rollMode = key">{{ text }}</button>
+    </div>
+    <span class="muted">{{ rollMode === 'normal' ? 'Rolagem livre simples.' : `Rola duas vezes e vale o ${rollMode === 'vantagem' ? 'maior' : 'menor'} total.` }}</span>
+  </div>
+
   <div class="fields">
-    <label>Dados a mais ou a menos (+O / −O)<input v-model.number="mod" type="number" min="-10" max="10" /></label>
+    <label>+O / −O nos testes abaixo<input v-model.number="mod" type="number" min="-10" max="10" /></label>
     <label>Bônus no total<input v-model.number="bonus" type="number" /></label>
   </div>
   <label class="check"><input v-model="secret" type="checkbox" />{{ master ? 'Rolagem secreta (só você vê)' : 'Só o mestre vê' }}</label>
@@ -89,15 +129,24 @@ const damageText = (d: { count: number; faces: number; flat: number }, times: nu
       </button>
     </div>
 
-    <h3>Perícias</h3>
-    <div class="roll-grid">
-      <button
-        v-for="s in skills" :key="s.key" type="button" class="ghost" :disabled="busy || !s.allowed"
-        :title="s.allowed ? undefined : 'Só com treinamento'" @click="roll({ kind: 'skill', key: s.key })"
-      >
-        {{ s.name }} <span class="roll">{{ s.allowed ? `${pool(s.value, s.penalty)} ${signed(s.bonus)}` : 'sem treino' }}</span>
-      </button>
-    </div>
+    <template v-for="g in groups" :key="g.title">
+      <h3>{{ g.title }}</h3>
+      <div class="roll-grid">
+        <div v-for="s in g.list" :key="s.key" class="skill-roll" :class="{ trained: s.trained }">
+          <button
+            type="button" class="ghost" :disabled="busy || !s.allowed"
+            :title="s.allowed ? (s.trained ? 'Treinada' : undefined) : 'Só com treinamento'" @click="roll({ kind: 'skill', key: s.key })"
+          >
+            {{ s.name }} <span class="roll">{{ s.allowed ? `${pool(s.value, s.penalty)} ${signed(s.bonus)}` : 'sem treino' }}</span>
+          </button>
+          <button
+            type="button" class="star" :aria-pressed="favorites.includes(s.key)"
+            :aria-label="`Favoritar ${s.name}`" :title="favorites.includes(s.key) ? 'Tirar das favoritas' : 'Favoritar'"
+            @click="toggleFavorite(s.key)"
+          >{{ favorites.includes(s.key) ? '★' : '☆' }}</button>
+        </div>
+      </div>
+    </template>
 
     <h3>Ataques</h3>
     <p v-if="!derived.attacks.length" class="muted">Adicione uma arma do livro em “Combate e itens” e salve a ficha.</p>
@@ -128,13 +177,6 @@ const damageText = (d: { count: number; faces: number; flat: number }, times: nu
     </template>
   </template>
   <p v-else-if="sheet.statblock.attacks" class="pre muted">Ataques anotados: {{ sheet.statblock.attacks }}</p>
-
-  <h3>Rolagem livre</h3>
-  <form class="row wrap" @submit.prevent="roll({ kind: 'custom', expression: custom, label: customLabel })">
-    <label class="grow">Dados<input v-model="custom" placeholder="ex.: 2d6+3" maxlength="60" required /></label>
-    <label class="grow">Para quê (opcional)<input v-model="customLabel" maxlength="60" /></label>
-    <button :disabled="busy">Rolar</button>
-  </form>
 
   <h3>Histórico da mesa</h3>
   <RollLog ref="log" :campaign-id="campaignId" />

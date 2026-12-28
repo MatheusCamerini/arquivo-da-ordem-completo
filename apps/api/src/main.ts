@@ -14,6 +14,8 @@ app.use(
   helmet({
     contentSecurityPolicy: {
       directives: {
+        // Retratos podem ser um link externo.
+        imgSrc: ["'self'", 'data:', 'https:'],
         connectSrc: ["'self'", ...env.origins.map((o) => o.replace(/^http/, 'ws'))],
         upgradeInsecureRequests: env.secureCookies ? [] : null,
       },
@@ -27,7 +29,7 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   }
   res.status(403).json({ statusCode: 403, message: 'Origem não permitida' });
 });
-app.useBodyParser('json', { limit: '100kb' });
+app.useBodyParser('json', { limit: '400kb' });
 
 // Em produção o mesmo serviço entrega o frontend já compilado.
 const webDist = resolve(import.meta.dirname, '../../web/dist');

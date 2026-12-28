@@ -44,8 +44,19 @@ function resolve(c: Character, m: Membership, input: Input): Result {
   if (input.kind === 'custom') {
     const terms = read(input.expression);
     if (input.bonus) terms.push({ sign: input.bonus < 0 ? -1 : 1, count: 0, faces: 0, flat: Math.abs(input.bonus) });
-    const r = rollTerms(terms, rng);
-    return { label: input.label || written(terms), total: r.total, dice: diceOf(r.terms), detail: written(terms), mark: null };
+    const first = rollTerms(terms, rng);
+    const label = input.label || written(terms);
+    if (input.mode === 'normal') {
+      return { label, total: first.total, dice: diceOf(first.terms), detail: written(terms), mark: null };
+    }
+    const second = rollTerms(terms, rng);
+    const high = input.mode === 'vantagem';
+    const keepFirst = high ? first.total >= second.total : first.total <= second.total;
+    const dice = [first, second].flatMap((r, i) => diceOf(r.terms).map((d) => ({ ...d, kept: (i === 0) === keepFirst })));
+    return {
+      label, total: (keepFirst ? first : second).total, dice, mark: null,
+      detail: `${written(terms)} com ${input.mode}: ${first.total} e ${second.total}, vale o ${high ? 'maior' : 'menor'}`,
+    };
   }
   if (c.kind === 'THREAT') throw new BadRequestException('Ameaças usam a rolagem livre.');
   const sheet: SheetData = { ...emptySheet(), ...(c.data as unknown as Partial<SheetData>) };

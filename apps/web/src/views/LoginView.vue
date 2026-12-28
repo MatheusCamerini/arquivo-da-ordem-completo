@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import PasswordInput from '../components/PasswordInput.vue';
 import Sigil from '../components/Sigil.vue';
 import { useSession } from '../stores/session';
 import { useAction } from '../useAction';
@@ -31,9 +32,8 @@ const submit = () =>
       <label>E-mail<input v-model="form.email" type="email" required autocomplete="email" /></label>
       <label>
         Senha
-        <input
+        <PasswordInput
           v-model="form.password"
-          type="password"
           required
           :minlength="creating ? 10 : 1"
           :autocomplete="creating ? 'new-password' : 'current-password'"

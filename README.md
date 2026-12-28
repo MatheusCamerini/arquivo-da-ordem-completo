@@ -8,6 +8,9 @@ mestre e jogador, presença, tempo real, fichas (personagens, NPCs e ameaças) e
 
 ## Dados
 
+- Perícias podem ser favoritadas (★) e ficam no topo da aba; a lista fica no navegador, por ficha.
+- A ficha pode ser exportada em texto ou JSON (ainda não há importação).
+
 - Na ficha, a aba **Dados** rola atributos, perícias, ataques, dano e expressões livres (`2d6+3`).
 - O servidor sorteia e calcula pela **ficha salva**. Teste: um d20 por ponto de atributo, vale o
   melhor; atributo 0 rola dois e vale o pior. Crítico multiplica só os dados da arma.
@@ -86,6 +89,21 @@ npm start                                # aplica migrações; http://localhost:
 
 Para desenvolver: `npm run dev:api` e `npm run dev:web` em dois terminais,
 com `APP_ORIGIN=http://localhost:5173`.
+
+- Na aba **Habilidades**, cada habilidade abre com um resumo e um campo para a sua descrição.
+- **Exportar** gera um texto ou uma cópia em JSON. **Importar ficha**, na página da campanha,
+  cria uma ficha nova a partir do JSON (não altera as existentes). Do jogador, a importação
+  segue o modo restrito e não traz bônus, ajustes nem prestígio.
+
+## Regras
+**Consultar regras** abre a busca por título ou texto: resumos das regras gerais, perícias,
+poderes, rituais e itens. O mestre escreve ali as **regras da mesa**, visíveis ou não aos
+jogadores.
+
+## Imagens e NPCs no mapa
+- A imagem do personagem (arquivo ou link https) aparece para quem pode ver a ficha.
+- Num marcador, o mestre liga NPCs ou ameaças. **Jogadores veem** mostra o nome; a imagem e o
+  texto liberado só aparecem se a ficha também estiver revelada.
 
 ## Testes
 

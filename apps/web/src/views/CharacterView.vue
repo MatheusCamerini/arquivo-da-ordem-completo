@@ -4,12 +4,15 @@ import { ServerEvents, type CampaignDto, type CharacterDto, type SheetData } fro
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { onBeforeRouteLeave, useRouter } from 'vue-router';
 import { api, ApiError } from '../api';
+import AbilityDescriptions from '../components/AbilityDescriptions.vue';
+import Portrait from '../components/Portrait.vue';
 import DiceTab from '../components/DiceTab.vue';
 import SheetAbilities from '../components/SheetAbilities.vue';
 import SheetBuild from '../components/SheetBuild.vue';
 import SheetGear from '../components/SheetGear.vue';
 import SheetSkills from '../components/SheetSkills.vue';
 import Vitals from '../components/Vitals.vue';
+import { download } from '../exportSheet';
 import { connected, getSocket } from '../socket';
 import { useAction } from '../useAction';
 
@@ -28,11 +31,15 @@ let baseVersion = 0;
 let latest = 0;
 
 interface Draft { name: string; sheet: SheetData; revealed: boolean; publicInfo: string; ownerId: string | null }
-const draftOf = (c: CharacterDto): Draft =>
-  structuredClone({
+const draftOf = (c: CharacterDto): Draft => {
+  const draft = structuredClone({
     name: c.name, sheet: c.sheet!, revealed: c.revealed ?? false,
     publicInfo: c.publicInfo ?? '', ownerId: c.ownerId ?? null,
   });
+  // Fichas antigas ainda não têm este campo.
+  draft.sheet.profile.abilityNotes ??= {};
+  return draft;
+};
 /** Campo numérico apagado vale 0 (o navegador devolve texto vazio). */
 function numbers(sheet: SheetData): SheetData {
   const copy: SheetData = JSON.parse(JSON.stringify(sheet));
@@ -206,11 +213,15 @@ const threatFields = { attributes: 'Atributos', skills: 'Perícias', resistances
 </script>
 
 <template>
-  <p><RouterLink :to="`/campanhas/${id}`">Voltar à campanha</RouterLink></p>
+  <p class="row wrap">
+    <RouterLink :to="`/campanhas/${id}`">Voltar à campanha</RouterLink>
+    <RouterLink :to="`/campanhas/${id}/regras`">Consultar regras</RouterLink>
+  </p>
   <p v-if="error" class="error" role="alert">{{ error }}</p>
   <p v-if="!server" class="muted">Carregando…</p>
   <section v-else-if="server.access === 'public'" class="panel">
     <h1>{{ server.name }}</h1>
+    <Portrait :base="url" :src="server.portrait" :name="server.name" :editable="false" />
     <p class="pre">{{ server.publicInfo || 'Nenhuma informação liberada.' }}</p>
   </section>
   <template v-else-if="draft">
@@ -218,6 +229,8 @@ const threatFields = { attributes: 'Atributos', skills: 'Perícias', resistances
       <h1>{{ server.name }}</h1>
       <span class="tag" :class="{ off: !connected }">{{ connected ? 'Ao vivo' : 'Reconectando…' }}</span>
     </div>
+
+    <Portrait :base="url" :src="server.portrait" :name="server.name" :editable="can!.profile" @changed="refresh()" />
 
     <div class="vitals">
       <Vitals
@@ -306,6 +319,7 @@ const threatFields = { attributes: 'Atributos', skills: 'Perícias', resistances
       />
 
       <template v-else-if="['build', 'pericias', 'habilidades'].includes(current)">
+        <AbilityDescriptions v-if="current === 'habilidades'" :sheet="draft.sheet" :derived="derived!" :editable="can!.profile" />
         <p v-if="!can!.build" class="muted">Somente leitura: o mestre controla estes dados.</p>
         <fieldset class="plain" :disabled="!can!.build">
           <SheetBuild v-if="current === 'build'" :build="draft.sheet.build" :derived="derived!" :inventory="draft.sheet.gear.inventory" :strict="strict" :master="can!.manage" />
@@ -366,6 +380,11 @@ const threatFields = { attributes: 'Atributos', skills: 'Perícias', resistances
         <button v-if="dirty && !stale" class="ghost" :disabled="busy" @click="refresh(true)">Descartar</button>
         <button :disabled="!dirty || busy || stale" @click="save">Salvar</button>
       </span>
+    </div>
+    <div class="row wrap export">
+      <span class="muted">Exportar{{ dirty ? ' (a última versão salva)' : '' }}:</span>
+      <button type="button" class="ghost" @click="download(server, 'txt')">Texto para ler</button>
+      <button type="button" class="ghost" @click="download(server, 'json')">Cópia em JSON</button>
     </div>
     <button v-if="can!.delete" class="danger" :disabled="busy" @click="remove">Excluir ficha</button>
   </template>
