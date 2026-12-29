@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { ATTRIBUTES, compute, parseDice, rollTerms, rollTest, SKILLS, type DiceTerm, type RolledTerm } from '@ordem/rules';
+import { ATTRIBUTES, compute, parseAttackTest, parseCritical, parseDamage, parseDice, rollTerms, rollTest, SKILLS, type DiceTerm, type RolledTerm } from '@ordem/rules';
 import { emptySheet, type RollDie, type RollDto, type rollSchema, type SheetData } from '@ordem/shared';
 import { randomInt } from 'node:crypto';
 import type { z } from 'zod';
@@ -58,8 +58,9 @@ function resolve(c: Character, m: Membership, input: Input): Result {
       detail: `${written(terms)} com ${input.mode}: ${first.total} e ${second.total}, vale o ${high ? 'maior' : 'menor'}`,
     };
   }
-  if (c.kind === 'THREAT') throw new BadRequestException('Ameaças usam a rolagem livre.');
   const sheet: SheetData = { ...emptySheet(), ...(c.data as unknown as Partial<SheetData>) };
+  if (input.kind === 'manual-attack' || input.kind === 'manual-damage') return manual(sheet, input);
+  if (c.kind === 'THREAT') throw new BadRequestException('Ameaças usam a rolagem livre.');
   const derived = compute(sheet.build, sheet.gear.inventory);
 
   if (input.kind === 'attribute') {
@@ -88,18 +89,42 @@ function resolve(c: Character, m: Membership, input: Input): Result {
   // No crítico só os dados da arma multiplicam; bônus e dados extras não (cap. 4).
   const count = weapon.count * (input.critical ? attack.multiplier : 1);
   const main: DiceTerm[] = [{ sign: 1, count, faces: weapon.faces, flat: 0 }];
+  return damage(attack.name, main, weapon.flat + input.bonus, input, attack.type, attack.explodes);
+}
+
+function damage(
+  name: string, main: DiceTerm[], flat: number, input: { extra: string; critical: boolean }, type: string, explodes = false,
+): Result {
   const extras = input.extra ? read(input.extra) : [];
-  const flat = weapon.flat + input.bonus;
   if (flat) extras.push({ sign: flat < 0 ? -1 : 1, count: 0, faces: 0, flat: Math.abs(flat) });
-  const a = rollTerms(main, rng, attack.explodes);
+  const a = rollTerms(main, rng, explodes);
   const b = rollTerms(extras, rng);
   return {
-    label: `${input.critical ? 'Dano crítico' : 'Dano'}: ${attack.name}`,
+    label: `${input.critical ? 'Dano crítico' : 'Dano'}: ${name}`,
     total: Math.max(0, a.total + b.total),
     dice: [...diceOf(a.terms), ...diceOf(b.terms)],
-    detail: `${written([...main, ...extras])} (${attack.type})`,
+    detail: `${written([...main, ...extras])}${type ? ` (${type})` : ''}`,
     mark: input.critical ? 'critico' : null,
   };
+}
+
+/** Ataque escrito à mão: os dados são os que estão na ficha salva. */
+function manual(sheet: SheetData, input: Extract<Input, { kind: 'manual-attack' | 'manual-damage' }>): Result {
+  const attack = sheet.gear.attacks[input.index];
+  if (!attack) throw new BadRequestException('Ataque não encontrado. Salve a ficha e tente de novo.');
+  const name = attack.name || 'Ataque';
+  const critical = parseCritical(attack.critical);
+  if (input.kind === 'manual-attack') {
+    const parsed = parseAttackTest(attack.test);
+    if (!parsed) throw new BadRequestException('Escreva os dados de ataque como 2d20+5.');
+    return test(`Ataque: ${name}`, parsed.dice, input.dice, parsed.bonus + input.bonus, critical.threat);
+  }
+  const parsed = parseDamage(attack.damage);
+  if (!parsed) throw new BadRequestException('Escreva o dano como 1d8+2.');
+  const times = input.critical ? critical.multiplier : 1;
+  const main = parsed.terms.filter((t) => t.faces).map((t) => ({ ...t, count: t.count * times }));
+  const flat = parsed.terms.reduce((sum, t) => sum + (t.faces ? 0 : t.sign * t.flat), 0);
+  return damage(name, main, flat + input.bonus, input, parsed.type);
 }
 
 @Injectable()

@@ -4,6 +4,7 @@ export * from './compute.js';
 export * from './rituals.js';
 export * from './restrict.js';
 export * from './dice.js';
+export * from './manual.js';
 export * from './summaries.js';
 export * from './reference.js';
 export * from './ritual-texts.js';

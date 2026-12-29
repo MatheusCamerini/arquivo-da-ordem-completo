@@ -34,6 +34,8 @@ export const markerSchema = z.strictObject({
   status: markerStatus.default('HIDDEN'),
   items: z.array(markerItemSchema).max(30).default([]),
   npcs: z.array(markerNpcSchema).max(20).default([]),
+  /** Passagem para outro mapa da campanha. */
+  portalMapId: z.uuid().nullable().default(null),
 });
 export const updateMarkerSchema = z.strictObject({
   x: coordinate.optional(), y: coordinate.optional(), title: name.optional(),
@@ -41,6 +43,7 @@ export const updateMarkerSchema = z.strictObject({
   status: markerStatus.optional(),
   items: z.array(markerItemSchema).max(30).optional(),
   npcs: z.array(markerNpcSchema).max(20).optional(),
+  portalMapId: z.uuid().nullable().optional(),
 });
 
 /** O jogador só recebe characterId, retrato e texto se a ficha foi revelada. */
@@ -50,6 +53,8 @@ export interface MarkerNpcDto {
 }
 export interface MarkerDto {
   npcs?: MarkerNpcDto[];
+  /** Para o jogador: só em ponto descoberto e com o destino já mostrado. */
+  portal?: { mapId: string; name: string; visible?: boolean };
   id: string; x: number; y: number; title: string; status: MarkerStatusValue;
   publicText?: string;
   /** Só o mestre recebe. */
@@ -67,4 +72,22 @@ export interface MapDto extends MapSummaryDto {
   /** Só o mestre: um caractere por célula, '1' = revelada. */
   fog?: string;
   markers: MarkerDto[];
+  tokens: TokenDto[];
+}
+
+export const tokenSchema = z.strictObject({
+  characterId: z.uuid(), x: coordinate, y: coordinate,
+  /** Se omitido: personagem de jogador aparece; NPC e ameaça começam escondidos. */
+  hidden: z.boolean().optional(),
+});
+export const updateTokenSchema = z.strictObject({
+  x: coordinate.optional(), y: coordinate.optional(), hidden: z.boolean().optional(),
+});
+export interface TokenDto {
+  id: string; name: string; x: number; y: number; npc: boolean;
+  /** Ausente quando o jogador não pode abrir a ficha. */
+  characterId?: string; portrait?: string;
+  movable: boolean;
+  /** Só o mestre recebe. */
+  hidden?: boolean;
 }

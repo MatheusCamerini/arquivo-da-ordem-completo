@@ -2,19 +2,29 @@
 import { CATALOG, describeItem, KIND_NAMES } from '@ordem/rules';
 import { ServerEvents, type CharacterSummaryDto, type MapDto, type MapListDto, type MarkerDto, type MarkerItem, type MarkerStatusValue } from '@ordem/shared';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
+import MapTokens from '../components/MapTokens.vue';
 import { api, ApiError } from '../api';
 import { connected, getSocket } from '../socket';
 import { useAction } from '../useAction';
 
 const props = defineProps<{ id: string; mapId: string }>();
 const router = useRouter();
+const route = useRoute();
+/** Ponto a reabrir quando se volta de uma ficha. */
+let reopen = typeof route.query.ponto === 'string' ? route.query.ponto : '';
+/** Endereço da ficha que lembra de onde ela foi aberta. */
+const sheetLink = (characterId: string, ponto?: string) =>
+  ({ path: `/campanhas/${props.id}/fichas/${characterId}`, query: ponto ? { mapa: props.mapId, ponto } : { mapa: props.mapId } });
 const url = `/campaigns/${props.id}/maps/${props.mapId}`;
 const { busy, error, run } = useAction();
 const map = ref<MapDto | null>(null);
 const folders = ref<MapListDto['folders']>([]);
 /** Fichas que o mestre pode colocar num marcador. */
 const cast = ref<CharacterSummaryDto[]>([]);
+/** Todas as fichas (para tokens) e os outros mapas (para portais). */
+const sheets = ref<CharacterSummaryDto[]>([]);
+const otherMaps = ref<MapListDto['maps']>([]);
 const master = computed(() => map.value?.fog !== undefined);
 let latest = 0;
 
@@ -23,12 +33,18 @@ async function refresh() {
   try {
     const data = await api<MapDto>('GET', url);
     const list = data.fog !== undefined ? await api<MapListDto>('GET', `/campaigns/${props.id}/maps`) : null;
-    const sheets = list ? await api<CharacterSummaryDto[]>('GET', `/campaigns/${props.id}/characters`) : [];
+    const all = list ? await api<CharacterSummaryDto[]>('GET', `/campaigns/${props.id}/characters`) : [];
     if (request !== latest) return;
-    cast.value = sheets.filter((c) => c.kind !== 'PC');
+    sheets.value = all;
+    cast.value = all.filter((c) => c.kind !== 'PC');
+    otherMaps.value = list?.maps.filter((g) => g.id !== props.mapId) ?? [];
+    if (tokenId.value && !data.tokens.some((t) => t.id === tokenId.value)) tokenId.value = '';
     map.value = data;
     folders.value = list?.folders ?? [];
     if (selected.value && !data.markers.some((m) => m.id === selected.value)) close();
+    const back = data.markers.find((m) => m.id === reopen);
+    reopen = '';
+    if (back) select(back);
   } catch (e) {
     if (e instanceof ApiError && (e.status === 404 || e.status === 401)) return void router.push(`/campanhas/${props.id}`);
     error.value = e instanceof Error ? e.message : 'Não foi possível carregar';
@@ -116,21 +132,73 @@ function up() {
 const paintAll = (reveal: boolean) =>
   confirm(reveal ? 'Revelar o mapa inteiro?' : 'Esconder o mapa inteiro?') && paint({ reveal, all: true });
 
+/* tokens */
+const tokenId = ref('');
+const token = computed(() => map.value?.tokens.find((t) => t.id === tokenId.value));
+function selectToken(id: string) {
+  close();
+  tokenId.value = id;
+}
+const newToken = ref('');
+const offMap = computed(() => sheets.value.filter((c) => !map.value?.tokens.some((t) => t.characterId === c.id)));
+/** O token novo entra no meio do mapa, para ser arrastado ao lugar. */
+const placeToken = () =>
+  run(async () => {
+    const { id } = await api<{ id: string }>('POST', `${url}/tokens`, {
+      characterId: newToken.value, x: Math.floor(map.value!.width / 2), y: Math.floor(map.value!.height / 2),
+    });
+    newToken.value = '';
+    await refresh();
+    selectToken(id);
+  });
+async function moveToken(id: string, x: number, y: number) {
+  const t = map.value!.tokens.find((n) => n.id === id)!;
+  const back = { x: t.x, y: t.y };
+  Object.assign(t, { x, y });
+  error.value = '';
+  try {
+    await api('PATCH', `${url}/tokens/${id}`, { x, y });
+  } catch (e) {
+    Object.assign(t, back);
+    error.value = e instanceof Error ? e.message : 'Não foi possível mover';
+  }
+  await refresh();
+}
+const tokenHidden = (hidden: boolean) =>
+  run(async () => {
+    await api('PATCH', `${url}/tokens/${tokenId.value}`, { hidden });
+    await refresh();
+  });
+const removeToken = () =>
+  run(async () => {
+    await api('DELETE', `${url}/tokens/${tokenId.value}`);
+    tokenId.value = '';
+    await refresh();
+  });
+const showTarget = (mapId: string) =>
+  run(async () => {
+    await api('PATCH', `/campaigns/${props.id}/maps/${mapId}`, { visible: true });
+    await refresh();
+  });
+
 /* marcadores */
 interface Draft {
   title: string; publicText: string; secretText: string; status: MarkerStatusValue; items: MarkerItem[];
   npcs: { characterId: string; released: boolean }[];
+  portalMapId: string | null;
 }
 const selected = ref('');
 const draft = ref<Draft | null>(null);
 const marker = computed(() => map.value?.markers.find((m) => m.id === selected.value));
 function select(m: MarkerDto) {
+  tokenId.value = '';
   selected.value = m.id;
   draft.value = master.value
     ? structuredClone({
         title: m.title, publicText: m.publicText ?? '', secretText: m.secretText ?? '', status: m.status,
         items: (m.items ?? []).map((i) => ({ name: i.name, description: i.description, released: !!i.released, catalogId: i.catalogId ?? null })),
         npcs: (m.npcs ?? []).map((n) => ({ characterId: n.characterId!, released: !!n.released })),
+        portalMapId: m.portal?.mapId ?? null,
       })
     : null;
 }
@@ -250,11 +318,28 @@ const radius = computed(() => Math.max(map.value!.width, map.value!.height) / 70
               <circle class="core" :r="radius / 3" />
             </g>
           </svg>
+          <MapTokens
+            :tokens="map.tokens" :width="map.width" :height="map.height" :step="map.cellSize"
+            :active="mode === 'ver'" :selected="tokenId" @select="selectToken" @move="moveToken"
+          />
         </div>
       </div>
 
       <aside class="panel">
-        <template v-if="marker && draft">
+        <template v-if="token">
+          <h2>{{ token.name }}</h2>
+          <p v-if="token.movable" class="muted">Arraste o token no mapa, ou use as setas do teclado.</p>
+          <p v-if="token.characterId"><RouterLink :to="sheetLink(token.characterId)">Abrir a ficha</RouterLink></p>
+          <template v-if="master">
+            <p v-if="covered(token)" class="notice">Este token está sob a névoa: só o dono o vê.</p>
+            <label class="check"><input type="checkbox" :checked="!token.hidden" :disabled="busy" @change="tokenHidden(!token.hidden)" />Jogadores veem este token</label>
+          </template>
+          <div class="row wrap">
+            <button class="ghost" @click="tokenId = ''">Fechar</button>
+            <button v-if="master" class="link" @click="removeToken">Tirar do mapa</button>
+          </div>
+        </template>
+        <template v-else-if="marker && draft">
           <p v-if="covered(marker)" class="notice">Este ponto está sob a névoa: os jogadores não veem.</p>
           <form @submit.prevent="saveMarker">
             <label>Título<input v-model="draft.title" required maxlength="80" /></label>
@@ -263,10 +348,24 @@ const radius = computed(() => Math.max(map.value!.width, map.value!.height) / 70
             </label>
             <label>O que os agentes encontram<textarea v-model="draft.publicText" rows="3" maxlength="3000"></textarea></label>
             <label>Segredo (só você lê)<textarea v-model="draft.secretText" rows="3" maxlength="3000"></textarea></label>
+            <label>Portal para outro mapa
+              <select v-model="draft.portalMapId">
+                <option :value="null">Sem portal</option>
+                <option v-for="g in otherMaps" :key="g.id" :value="g.id">{{ g.name }}{{ g.visible ? '' : ' (oculto)' }}</option>
+              </select>
+            </label>
+            <div v-if="marker.portal" class="row wrap">
+              <RouterLink :to="`/campanhas/${id}/mapas/${marker.portal.mapId}`">Ir para {{ marker.portal.name }}</RouterLink>
+              <template v-if="!marker.portal.visible">
+                <span class="muted">Os jogadores não veem a passagem enquanto o destino estiver oculto.</span>
+                <button type="button" class="ghost" :disabled="busy" @click="showTarget(marker.portal.mapId)">Mostrar o destino</button>
+              </template>
+              <span v-else-if="marker.status !== 'DISCOVERED'" class="muted">Os jogadores veem a passagem quando o ponto for “Descoberto”.</span>
+            </div>
             <h3>NPCs neste ponto</h3>
             <p v-if="!cast.length" class="muted">Crie fichas de NPC ou ameaça na campanha para ligá-las aqui.</p>
             <div v-for="(npc, i) in draft.npcs" :key="npc.characterId" class="npc">
-              <RouterLink class="who" :to="`/campanhas/${id}/fichas/${npc.characterId}`">
+              <RouterLink class="who" :to="sheetLink(npc.characterId, selected)">
                 <img v-if="sheetFor(npc.characterId)?.portrait" class="avatar" :src="sheetFor(npc.characterId)!.portrait" alt="" referrerpolicy="no-referrer" />
                 {{ sheetFor(npc.characterId)?.name ?? 'Ficha' }}
               </RouterLink>
@@ -311,9 +410,10 @@ const radius = computed(() => Math.max(map.value!.width, map.value!.height) / 70
           <h2>{{ marker.title }}</h2>
           <p v-if="marker.status !== 'DISCOVERED'" class="muted">Vocês ainda não investigaram este ponto.</p>
           <p v-else class="pre">{{ marker.publicText }}</p>
+          <p v-if="marker.portal"><RouterLink :to="`/campanhas/${id}/mapas/${marker.portal.mapId}`">Atravessar para {{ marker.portal.name }}</RouterLink></p>
           <div v-for="(npc, i) in marker.npcs" :key="i" class="npc-seen">
             <img v-if="npc.portrait" class="portrait" :src="npc.portrait" :alt="`Imagem de ${npc.name}`" referrerpolicy="no-referrer" />
-            <RouterLink v-if="npc.characterId" :to="`/campanhas/${id}/fichas/${npc.characterId}`">{{ npc.name }}</RouterLink>
+            <RouterLink v-if="npc.characterId" :to="sheetLink(npc.characterId, marker.id)">{{ npc.name }}</RouterLink>
             <strong v-else>{{ npc.name }}</strong>
             <p v-if="npc.publicInfo" class="muted pre">{{ npc.publicInfo }}</p>
           </div>
@@ -334,6 +434,18 @@ const radius = computed(() => Math.max(map.value!.width, map.value!.height) / 70
             </li>
           </ul>
           <template v-if="master">
+            <h3>Tokens</h3>
+            <p v-if="!sheets.length" class="muted">Crie fichas na campanha para colocá-las no mapa.</p>
+            <div v-else-if="offMap.length" class="row wrap">
+              <label class="grow">Colocar ficha no mapa
+                <select v-model="newToken">
+                  <option value="">Escolher…</option>
+                  <option v-for="c in offMap" :key="c.id" :value="c.id">{{ c.name }}</option>
+                </select>
+              </label>
+              <button type="button" class="ghost" :disabled="!newToken || busy" @click="placeToken">Colocar</button>
+            </div>
+            <p v-else class="muted">Todas as fichas já estão neste mapa.</p>
             <h3>Este mapa</h3>
             <label>Nome<input :value="map.name" maxlength="80" @change="rename" /></label>
             <label v-if="folders.length">Pasta

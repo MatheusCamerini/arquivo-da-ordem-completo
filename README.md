@@ -105,6 +105,15 @@ jogadores.
 - Num marcador, o mestre liga NPCs ou ameaças. **Jogadores veem** mostra o nome; a imagem e o
   texto liberado só aparecem se a ficha também estiver revelada.
 
+## Portais, tokens e ataques
+
+- Portal: no marcador, escolha o mapa de destino. Os jogadores atravessam quando o ponto está
+  “Descoberto” e o destino está mostrado.
+- Tokens: o mestre coloca fichas pelo painel do mapa. Cada jogador arrasta só o próprio, em
+  área revelada (dá para desligar nas configurações da campanha).
+- Ataques anotados à mão: dados de ataque como `2d20+5`, dano como `1d8+2 corte`, crítico como
+  `19/x3`. Depois de salvar, role na aba “Dados”.
+
 ## Testes
 
 Use um banco **descartável**:

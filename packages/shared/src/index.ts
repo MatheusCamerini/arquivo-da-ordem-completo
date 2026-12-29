@@ -25,6 +25,7 @@ export const updateCampaignSchema = z.object({
     .object({
       playersEditVitals: z.boolean(),
       playersEditBuild: z.boolean(),
+      playersMoveTokens: z.boolean(),
     })
     .partial()
     .optional(),
@@ -39,8 +40,9 @@ export type Role = 'MASTER' | 'PLAYER';
 export interface CampaignSettings {
   playersEditVitals: boolean;
   playersEditBuild: boolean;
+  playersMoveTokens: boolean;
 }
-export const defaultSettings: CampaignSettings = { playersEditVitals: true, playersEditBuild: false };
+export const defaultSettings: CampaignSettings = { playersEditVitals: true, playersEditBuild: false, playersMoveTokens: true };
 
 export interface UserDto {
   id: string;

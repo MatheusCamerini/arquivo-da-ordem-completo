@@ -3,7 +3,8 @@ import {
   Patch, Post, Query, Req, Res, UseGuards,
 } from '@nestjs/common';
 import {
-  folderSchema, fogSchema, markerSchema, MAX_UPLOAD_BYTES, updateMapSchema, updateMarkerSchema,
+  folderSchema, fogSchema, markerSchema, MAX_UPLOAD_BYTES, tokenSchema, updateMapSchema, updateMarkerSchema,
+  updateTokenSchema,
 } from '@ordem/shared';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
@@ -110,6 +111,39 @@ export class MapsController {
     @Param('markerId', ParseUUIDPipe) markerId: string,
   ) {
     return this.maps.removeMarker(member, id, markerId);
+  }
+
+  @Post('maps/:mapId/tokens')
+  @MasterOnly()
+  addToken(
+    @Member() member: Membership,
+    @Param('mapId', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(tokenSchema)) body: z.output<typeof tokenSchema>,
+  ) {
+    return this.maps.addToken(member, id, body);
+  }
+
+  /** O jogador move o próprio token; o serviço confere. */
+  @Patch('maps/:mapId/tokens/:tokenId')
+  @HttpCode(204)
+  moveToken(
+    @Member() member: Membership,
+    @Param('mapId', ParseUUIDPipe) id: string,
+    @Param('tokenId', ParseUUIDPipe) tokenId: string,
+    @Body(new ZodPipe(updateTokenSchema)) body: z.output<typeof updateTokenSchema>,
+  ) {
+    return this.maps.moveToken(member, id, tokenId, body);
+  }
+
+  @Delete('maps/:mapId/tokens/:tokenId')
+  @MasterOnly()
+  @HttpCode(204)
+  removeToken(
+    @Member() member: Membership,
+    @Param('mapId', ParseUUIDPipe) id: string,
+    @Param('tokenId', ParseUUIDPipe) tokenId: string,
+  ) {
+    return this.maps.removeToken(member, id, tokenId);
   }
 
   @Post('map-folders')

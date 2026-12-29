@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { ATTRIBUTES, compute, SKILLS, testPool, type AttributeKey } from '@ordem/rules';
+import {
+  ATTRIBUTES, compute, parseAttackTest, parseCritical, parseDamage, SKILLS, testPool, type AttributeKey, type DiceTerm,
+} from '@ordem/rules';
 import type { RollDto, RollInput, SheetData } from '@ordem/shared';
 import { computed, ref, watch } from 'vue';
 import { api } from '../api';
@@ -92,6 +94,17 @@ const groups = computed(() => [
 const attributeOf = (a: { takeWorst: boolean; dice: number }) => (a.takeWorst ? 0 : a.dice);
 const damageText = (d: { count: number; faces: number; flat: number }, times: number) =>
   `${d.count * times}d${d.faces}${d.flat ? signed(d.flat) : ''}`;
+
+const termsText = (terms: DiceTerm[], times: number) =>
+  terms.map((t, i) => `${t.sign < 0 ? '−' : i ? '+' : ''}${t.faces ? `${t.count * times}d${t.faces}` : t.flat}`).join('');
+/** Ataques escritos à mão que já estão na ficha salva. */
+const manual = computed(() => props.sheet.gear.attacks.map((a, index) => ({
+  ...a,
+  index,
+  attack: parseAttackTest(a.test),
+  hit: parseDamage(a.damage),
+  multiplier: parseCritical(a.critical).multiplier,
+})));
 </script>
 
 <template>
@@ -148,14 +161,19 @@ const damageText = (d: { count: number; faces: number; flat: number }, times: nu
       </div>
     </template>
 
-    <h3>Ataques</h3>
-    <p v-if="!derived.attacks.length" class="muted">Adicione uma arma do livro em “Combate e itens” e salve a ficha.</p>
-    <template v-else>
-      <div class="fields">
-        <label>Dados extras de dano (não multiplicam no crítico)<input v-model="extra" placeholder="ex.: 1d6" maxlength="60" /></label>
-      </div>
-      <label class="check"><input v-model="critical" type="checkbox" />O ataque foi crítico (multiplica os dados da arma)</label>
-      <ul class="list">
+  </template>
+
+  <h3>Ataques</h3>
+  <p v-if="!manual.length && (threat || !derived.attacks.length)" class="muted">
+    {{ threat ? 'Adicione um ataque na aba “Ficha” e salve.' : 'Adicione uma arma ou um ataque em “Combate e itens” e salve a ficha.' }}
+  </p>
+  <template v-else>
+    <div class="fields">
+      <label>Dados extras de dano (não multiplicam no crítico)<input v-model="extra" placeholder="ex.: 1d6" maxlength="60" /></label>
+    </div>
+    <label class="check"><input v-model="critical" type="checkbox" />O ataque foi crítico (multiplica os dados de dano)</label>
+    <ul class="list">
+      <template v-if="!threat">
         <li v-for="(a, i) in derived.attacks" :key="i" class="attack">
           <span>
             <strong>{{ a.name }}</strong>
@@ -173,10 +191,29 @@ const damageText = (d: { count: number; faces: number; flat: number }, times: nu
             </button>
           </span>
         </li>
-      </ul>
-    </template>
+      </template>
+      <li v-for="a in manual" :key="`m${a.index}`" class="attack">
+        <span>
+          <strong>{{ a.name || 'Ataque' }}</strong>
+          <small v-if="a.critical || a.range" class="muted"><br />{{ [a.critical && `crítico ${a.critical}`, a.range].filter(Boolean).join(' · ') }}</small>
+          <small v-if="a.description" class="muted pre"><br />{{ a.description }}</small>
+        </span>
+        <span class="row wrap">
+          <button v-if="a.attack" type="button" :disabled="busy" @click="roll({ kind: 'manual-attack', index: a.index })">
+            Atacar {{ pool(a.attack.dice, 0) }} {{ signed(a.attack.bonus) }}
+          </button>
+          <button
+            v-if="a.hit" type="button" class="ghost" :disabled="busy"
+            @click="roll({ kind: 'manual-damage', index: a.index, critical, extra })"
+          >
+            Dano {{ termsText(a.hit.terms, critical ? a.multiplier : 1) }}
+          </button>
+          <span v-if="!a.attack && !a.hit" class="muted">Sem dados para rolar.</span>
+        </span>
+      </li>
+    </ul>
   </template>
-  <p v-else-if="sheet.statblock.attacks" class="pre muted">Ataques anotados: {{ sheet.statblock.attacks }}</p>
+  <p v-if="threat && sheet.statblock.attacks" class="pre muted">Ataques anotados: {{ sheet.statblock.attacks }}</p>
 
   <h3>Histórico da mesa</h3>
   <RollLog ref="log" :campaign-id="campaignId" />

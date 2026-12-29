@@ -53,7 +53,7 @@ export function sheetText(c: CharacterDto): string {
     section('Anotadas à mão', build.abilities.map((a) => `${a.name}${a.description ? `: ${a.description}` : ''}`)),
     section('Ataques', [
       ...d.attacks.map((a) => `${a.name}: ${a.skill} ${signed(a.bonus)}, dano ${a.damage}, crítico ${a.critical}`),
-      ...gear.attacks.map((a) => `${a.name}: ${[a.test, a.damage, a.critical, a.range].filter(Boolean).join(', ')}`),
+      ...gear.attacks.map((a) => `${a.name}: ${[a.test, a.damage, a.critical, a.range, a.description].filter(Boolean).join(', ')}`),
     ]),
     section('Inventário', gear.inventory.map((i) => `${i.quantity}x ${i.name || CATALOG.find((x) => x.id === i.catalogId)?.name || 'Item'}${i.notes ? ` (${i.notes})` : ''}`)),
     section('Sobre o personagem', [

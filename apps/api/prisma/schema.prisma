@@ -20,6 +20,7 @@ enum CharacterKind {
 }
 
 model Character {
+  tokens     MapToken[]
   image      CharacterImage?
   id         String        @id @default(uuid()) @db.Uuid
   campaignId String        @db.Uuid
@@ -64,6 +65,8 @@ model MapFolder {
 }
 
 model GameMap {
+  tokens     MapToken[]
+  portals    MapMarker[] @relation("portal")
   id         String      @id @default(uuid()) @db.Uuid
   campaignId String      @db.Uuid
   campaign   Campaign    @relation(fields: [campaignId], references: [id], onDelete: Cascade)
@@ -102,6 +105,8 @@ model MapMarker {
   status     MarkerStatus @default(HIDDEN)
   items      Json
   npcs       Json         @default("[]")
+  portalMapId String?     @db.Uuid
+  portalMap  GameMap?     @relation("portal", fields: [portalMapId], references: [id], onDelete: SetNull)
   createdAt  DateTime     @default(now())
 
   @@index([mapId])
@@ -225,4 +230,19 @@ model CharacterImage {
   data        Bytes?
   url         String?
   updatedAt   DateTime  @updatedAt
+}
+
+/** Ficha posicionada num mapa. */
+model MapToken {
+  id          String    @id @default(uuid()) @db.Uuid
+  mapId       String    @db.Uuid
+  map         GameMap   @relation(fields: [mapId], references: [id], onDelete: Cascade)
+  characterId String    @db.Uuid
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  x           Int
+  y           Int
+  hidden      Boolean   @default(false)
+
+  @@unique([mapId, characterId])
+  @@index([characterId])
 }

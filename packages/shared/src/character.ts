@@ -45,7 +45,10 @@ export const gearSchema = z.object({
   resistances: line(300),
   protections: line(300),
   carryCapacity: count,
-  attacks: z.array(z.object({ name: line(), test: line(60), damage: line(60), critical: line(30), range: line(30) })).max(30),
+  attacks: z.array(z.object({
+    name: line(), test: line(60), damage: line(60), critical: line(30), range: line(30),
+    description: z.string().max(1000).default(''),
+  })).max(30),
   inventory: z.array(z.object({
     category: z.enum(['arma', 'protecao', 'equipamento', 'geral', 'amaldicoado', 'componente']),
     name: line(), quantity: count, spaces: z.number().min(0).max(100), notes: line(500),

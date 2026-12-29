@@ -2,10 +2,11 @@
 import { ATTRIBUTES, compute, conform, mandatorySkills, REST_CONDITIONS } from '@ordem/rules';
 import { ServerEvents, type CampaignDto, type CharacterDto, type SheetData } from '@ordem/shared';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
-import { onBeforeRouteLeave, useRouter } from 'vue-router';
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
 import { api, ApiError } from '../api';
 import AbilityDescriptions from '../components/AbilityDescriptions.vue';
 import Portrait from '../components/Portrait.vue';
+import ManualAttacks from '../components/ManualAttacks.vue';
 import DiceTab from '../components/DiceTab.vue';
 import SheetAbilities from '../components/SheetAbilities.vue';
 import SheetBuild from '../components/SheetBuild.vue';
@@ -18,6 +19,13 @@ import { useAction } from '../useAction';
 
 const props = defineProps<{ id: string; characterId: string }>();
 const router = useRouter();
+/** Ficha aberta a partir do mapa: o "voltar" leva de volta a ele. */
+const { query } = useRoute();
+const uuid = (value: unknown) => (typeof value === 'string' && /^[0-9a-f-]{36}$/i.test(value) ? value : '');
+const fromMap = uuid(query.mapa);
+const back = fromMap
+  ? { path: `/campanhas/${props.id}/mapas/${fromMap}`, query: uuid(query.ponto) ? { ponto: uuid(query.ponto) } : {} }
+  : { path: `/campanhas/${props.id}` };
 const url = `/campaigns/${props.id}/characters/${props.characterId}`;
 const { busy, error, run } = useAction();
 
@@ -38,6 +46,7 @@ const draftOf = (c: CharacterDto): Draft => {
   });
   // Fichas antigas ainda não têm este campo.
   draft.sheet.profile.abilityNotes ??= {};
+  for (const a of draft.sheet.gear.attacks) a.description ??= '';
   return draft;
 };
 /** Campo numérico apagado vale 0 (o navegador devolve texto vazio). */
@@ -84,7 +93,7 @@ async function refresh(discard = false) {
   } catch (e) {
     if (e instanceof ApiError && (e.status === 404 || e.status === 401)) {
       clean = draft.value;
-      return void router.push(`/campanhas/${props.id}`);
+      return void router.push(back);
     }
     error.value = e instanceof Error ? e.message : 'Não foi possível carregar';
   }
@@ -203,7 +212,7 @@ const remove = () =>
     if (!confirm('Excluir esta ficha definitivamente?')) return;
     await api('DELETE', url);
     clean = draft.value;
-    await router.push(`/campanhas/${props.id}`);
+    await router.push(back);
   });
 
 const players = computed(() => campaign.value?.members.filter((m) => m.role === 'PLAYER') ?? []);
@@ -214,7 +223,7 @@ const threatFields = { attributes: 'Atributos', skills: 'Perícias', resistances
 
 <template>
   <p class="row wrap">
-    <RouterLink :to="`/campanhas/${id}`">Voltar à campanha</RouterLink>
+    <RouterLink :to="back">{{ fromMap ? 'Voltar ao mapa' : 'Voltar à campanha' }}</RouterLink>
     <RouterLink :to="`/campanhas/${id}/regras`">Consultar regras</RouterLink>
   </p>
   <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -353,6 +362,7 @@ const threatFields = { attributes: 'Atributos', skills: 'Perícias', resistances
             <label>Deslocamento<input v-model="draft.sheet.statblock.movement" maxlength="40" /></label>
           </div>
           <label v-for="(label, k) in threatFields" :key="k">{{ label }}<textarea v-model="draft.sheet.statblock[k]" rows="3"></textarea></label>
+          <ManualAttacks :attacks="draft.sheet.gear.attacks" />
         </fieldset>
       </template>
 

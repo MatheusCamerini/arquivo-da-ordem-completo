@@ -2,6 +2,7 @@
 import { allows, CATALOG, KIND_NAMES, MODS, RANK_NAMES, testPool, type Derived } from '@ordem/rules';
 import type { BuildData, Gear } from '@ordem/shared';
 import { computed, ref } from 'vue';
+import ManualAttacks from './ManualAttacks.vue';
 
 const props = defineProps<{ gear: Gear; derived: Derived; build: BuildData; strict: boolean }>();
 type Item = Gear['inventory'][number];
@@ -55,7 +56,6 @@ function attackPool(a: Derived['attacks'][number]) {
   const p = testPool(a.takeWorst ? 0 : a.dice, a.penalty);
   return `${p.dice}d20${p.takeWorst ? ' (pior)' : ''}`;
 }
-const attackFields = { name: 'Ataque', test: 'Teste', damage: 'Dano', critical: 'Crítico', range: 'Alcance' } as const;
 </script>
 
 <template>
@@ -132,10 +132,5 @@ const attackFields = { name: 'Ataque', test: 'Teste', damage: 'Dano', critical: 
     <label>Resistências (anotação)<input v-model="gear.resistances" maxlength="300" /></label>
   </div>
 
-  <h3>Ataques anotados à mão</h3>
-  <div v-for="(a, i) in gear.attacks" :key="i" class="entry">
-    <input v-for="(label, k) in attackFields" :key="k" v-model="a[k]" :placeholder="label" :aria-label="label" />
-    <button type="button" class="link" @click="gear.attacks.splice(i, 1)">Remover</button>
-  </div>
-  <button type="button" class="ghost" @click="gear.attacks.push({ name: '', test: '', damage: '', critical: '', range: '' })">Adicionar ataque</button>
+  <ManualAttacks :attacks="gear.attacks" />
 </template>

@@ -22,6 +22,14 @@ export const rollSchema = z.discriminatedUnion('kind', [
     extra: z.string().trim().max(60).default(''),
     ...common,
   }),
+  /** Ataques escritos à mão na ficha (`gear.attacks`). */
+  z.object({ kind: z.literal('manual-attack'), index, ...common }),
+  z.object({
+    kind: z.literal('manual-damage'), index,
+    critical: z.boolean().default(false),
+    extra: z.string().trim().max(60).default(''),
+    ...common,
+  }),
   z.object({
     kind: z.literal('custom'), expression: z.string().trim().min(1).max(60), label: z.string().trim().max(60).default(''),
     /** Vantagem ou desvantagem: rola a expressão duas vezes e vale o maior ou o menor total. */

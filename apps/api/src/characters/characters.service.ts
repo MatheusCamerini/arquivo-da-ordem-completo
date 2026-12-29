@@ -338,7 +338,9 @@ export class CharactersService {
     if (!this.hasFullAccess(c, m) || !(await this.permissions(c, m)).delete) {
       throw new ForbiddenException('Apenas o mestre pode excluir esta ficha');
     }
+    const onMaps = await this.db.mapToken.count({ where: { characterId: id, hidden: false } });
     await this.db.character.delete({ where: { id } });
-    this.realtime.characterChanged(m.campaignId, id, c.ownerId, c.revealed);
+    // Se havia token à vista, os jogadores também precisam atualizar o mapa.
+    this.realtime.characterChanged(m.campaignId, id, c.ownerId, c.revealed || onMaps > 0);
   }
 }

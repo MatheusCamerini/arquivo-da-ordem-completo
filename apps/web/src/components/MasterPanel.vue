@@ -37,7 +37,7 @@ const copy = () =>
 
 const revoke = (id: string) => change(() => api('DELETE', `${base()}/invites/${id}`));
 const rename = () => change(() => api('PATCH', base(), { name: name.value }));
-const setting = (key: 'playersEditVitals' | 'playersEditBuild', event: Event) =>
+const setting = (key: 'playersEditVitals' | 'playersEditBuild' | 'playersMoveTokens', event: Event) =>
   change(() => api('PATCH', base(), { settings: { [key]: (event.target as HTMLInputElement).checked } }));
 const remove = (userId: string, who: string) =>
   confirm(`Remover ${who} da campanha?`) && change(() => api('DELETE', `${base()}/members/${userId}`));
@@ -100,6 +100,10 @@ const destroy = () =>
         <label class="check">
           <input type="checkbox" :checked="campaign.settings?.playersEditBuild" @change="setting('playersEditBuild', $event)" />
           Jogadores alteram atributos, classe e NEX
+        </label>
+        <label class="check">
+          <input type="checkbox" :checked="campaign.settings?.playersMoveTokens" @change="setting('playersMoveTokens', $event)" />
+          Jogadores movem o próprio token no mapa
         </label>
       </fieldset>
       <button class="danger" :disabled="busy" @click="destroy">Excluir campanha</button>
