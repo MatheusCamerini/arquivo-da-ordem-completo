@@ -1,5 +1,5 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Inject, Param, ParseUUIDPipe, Patch, Post, Put, Req, Res, UseGuards } from '@nestjs/common';
-import { createCharacterSchema, imageLinkSchema, importCharacterSchema, MAX_PORTRAIT_BYTES, updateCharacterSchema, vitalsSchema } from '@ordem/shared';
+import { conditionsSchema, createCharacterSchema, transferSchema, imageLinkSchema, importCharacterSchema, MAX_PORTRAIT_BYTES, updateCharacterSchema, vitalsSchema } from '@ordem/shared';
 import type { Request, Response } from 'express';
 import type { z } from 'zod';
 import { SessionGuard } from '../auth/session.guard.js';
@@ -33,6 +33,31 @@ export class CharactersController {
     @Body(new ZodPipe(importCharacterSchema)) body: z.output<typeof importCharacterSchema>,
   ) {
     return this.characters.import(member, body);
+  }
+
+  @Get('transfer-targets')
+  transferTargets(@Member() member: Membership) {
+    return this.characters.transferTargets(member);
+  }
+
+  @Put(':id/conditions')
+  @HttpCode(204)
+  conditions(
+    @Member() member: Membership,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(conditionsSchema)) body: z.output<typeof conditionsSchema>,
+  ) {
+    return this.characters.conditions(member, id, body.conditions);
+  }
+
+  @Post(':id/transfer')
+  @HttpCode(204)
+  transfer(
+    @Member() member: Membership,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(transferSchema)) body: z.output<typeof transferSchema>,
+  ) {
+    return this.characters.transfer(member, id, body);
   }
 
   @Get(':id/image')

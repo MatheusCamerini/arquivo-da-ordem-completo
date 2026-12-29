@@ -86,8 +86,18 @@ export const updateTokenSchema = z.strictObject({
 export interface TokenDto {
   id: string; name: string; x: number; y: number; npc: boolean;
   /** Ausente quando o jogador não pode abrir a ficha. */
-  characterId?: string; portrait?: string;
+  characterId?: string; portrait?: string; conditions?: string[];
   movable: boolean;
   /** Só o mestre recebe. */
   hidden?: boolean;
 }
+
+/** O mestre entrega um item de um ponto direto para o inventário de uma ficha. */
+export const giveItemSchema = z.strictObject({
+  characterId: z.uuid(),
+  /** Posição e nome do item no marcador salvo, para não entregar o item errado. */
+  index: z.number().int().min(0).max(29),
+  name: z.string().max(80),
+  /** Tirar do ponto depois de entregar. */
+  take: z.boolean().default(true),
+});

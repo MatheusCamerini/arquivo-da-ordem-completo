@@ -11,7 +11,7 @@ export async function readBody(req: Request, max: number) {
     if (size > max) tooBig = true;
     else chunks.push(chunk);
   }
-  if (tooBig) throw new PayloadTooLargeException(`A imagem passa de ${max / 1024 / 1024} MB`);
+  if (tooBig) throw new PayloadTooLargeException(`O arquivo passa de ${max / 1024 / 1024} MB`);
   if (!size) throw new BadRequestException('Nenhum arquivo recebido');
   return Buffer.concat(chunks);
 }

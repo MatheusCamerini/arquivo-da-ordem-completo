@@ -103,6 +103,12 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
     this.server.to(to).emit(ServerEvents.mapChanged, { campaignId, mapId });
   }
 
+  combatChanged(campaignId: string) {
+    this.server
+      .to([rooms.campaign(campaignId, 'MASTER'), rooms.campaign(campaignId, 'PLAYER')])
+      .emit(ServerEvents.combatChanged, { campaignId });
+  }
+
   /** Rolagem secreta só avisa o mestre e quem rolou. */
   rollsChanged(campaignId: string, authorId: string, secret: boolean) {
     const to = [rooms.campaign(campaignId, 'MASTER'), secret ? rooms.user(authorId) : rooms.campaign(campaignId, 'PLAYER')];

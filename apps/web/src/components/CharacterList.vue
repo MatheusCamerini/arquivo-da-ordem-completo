@@ -55,23 +55,37 @@ const create = () =>
     });
     await router.push(`/campanhas/${props.campaign.id}/fichas/${id}`);
   });
-/** Cria uma ficha nova a partir do JSON exportado; nenhuma ficha existente é alterada. */
-async function importFile(event: Event) {
+const imported = ref('');
+/** Cria fichas novas a partir de JSON exportado; nenhuma ficha existente é alterada. */
+async function importFiles(event: Event) {
   const input = event.target as HTMLInputElement;
-  const file = input.files?.[0];
+  const files = [...(input.files ?? [])];
   input.value = '';
-  if (!file) return;
+  if (!files.length) return;
+  imported.value = '';
+  let last = '';
+  const failed: string[] = [];
   await run(async () => {
-    let data: unknown;
-    try {
-      if (file.size > 380_000) throw new Error();
-      data = JSON.parse(await file.text());
-    } catch {
-      throw new Error('Este arquivo não é uma cópia em JSON de uma ficha.');
+    for (const [i, file] of files.entries()) {
+      if (files.length > 1) imported.value = `Importando ${i + 1} de ${files.length}…`;
+      try {
+        let data: unknown;
+        try {
+          if (file.size > 380_000) throw new Error();
+          data = JSON.parse(await file.text());
+        } catch {
+          throw new Error('não é uma cópia em JSON de uma ficha.');
+        }
+        last = (await api<{ id: string }>('POST', `/campaigns/${props.campaign.id}/characters/import`, data)).id;
+      } catch (e) {
+        failed.push(`${file.name}: ${e instanceof Error ? e.message : 'falhou'}`);
+      }
     }
-    const { id } = await api<{ id: string }>('POST', `/campaigns/${props.campaign.id}/characters/import`, data);
-    await router.push(`/campanhas/${props.campaign.id}/fichas/${id}`);
   });
+  await refresh();
+  if (files.length === 1 && last) return void router.push(`/campanhas/${props.campaign.id}/fichas/${last}`);
+  imported.value = files.length > 1 ? `${files.length - failed.length} de ${files.length} fichas importadas.` : '';
+  error.value = failed.join(' · ');
 }
 const ownerName = (id?: string | null) => props.campaign.members.find((m) => m.userId === id)?.name;
 </script>
@@ -117,8 +131,9 @@ const ownerName = (id?: string | null) => props.campaign.members.find((m) => m.u
       </label>
       <button :disabled="busy">Criar ficha</button>
     </form>
-    <label class="import">Importar ficha (cópia em JSON)
-      <input type="file" accept=".json,application/json" :disabled="busy" @change="importFile" />
+    <label class="import">Importar fichas (cópias em JSON)
+      <input type="file" accept=".json,application/json" multiple :disabled="busy" @change="importFiles" />
+      <span v-if="imported" role="status">{{ imported }}</span>
       <span class="muted">{{ master ? 'Cria uma ficha nova, sem dono.' : 'Cria uma ficha nova sua. Bônus dados pelo mestre não vêm junto.' }}</span>
     </label>
   </section>

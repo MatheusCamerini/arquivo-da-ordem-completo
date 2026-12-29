@@ -32,6 +32,7 @@ model Character {
   inCreation Boolean       @default(false)
   revealed   Boolean       @default(false)
   publicInfo String        @default("")
+  conditions Json          @default("[]")
   data       Json
   pv         Int           @default(0)
   pe         Int           @default(0)
@@ -152,6 +153,8 @@ model Campaign {
   id             String           @id @default(uuid()) @db.Uuid
   name           String
   rulesetVersion String           @default("op-base-1")
+  /// Iniciativa em andamento (null = sem combate).
+  combat         Json?
   settings       Json
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt

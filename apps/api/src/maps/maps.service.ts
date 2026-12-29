@@ -1,6 +1,6 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type {
-  fogSchema, MapDto, MapListDto,   MapSummaryDto, MarkerDto, MarkerItem, MarkerNpcDto, markerSchema,
+  fogSchema, giveItemSchema, MapDto, MapListDto, MapSummaryDto, MarkerDto, MarkerItem, MarkerNpcDto, markerSchema,
   tokenSchema, updateMapSchema, updateMarkerSchema, updateTokenSchema,
 } from '@ordem/shared';
 import sharp from 'sharp';
@@ -11,6 +11,7 @@ import { PrismaService } from '../common/prisma.service.js';
 import type { GameMap, MapMarker, Prisma } from '../generated/client.js';
 import { RealtimeGateway } from '../realtime/realtime.gateway.js';
 import { gridOf, isRevealed, mask } from './fog.js';
+import { giveItem } from './give.js';
 import { addToken, listTokens, moveToken } from './tokens.js';
 
 type NpcLink = { characterId: string; released: boolean };
@@ -310,6 +311,13 @@ export class MapsService {
     const after = await this.db.mapMarker.update({ where: { id: markerId }, data: input });
     const playersToo = map.visible && (before.status !== 'HIDDEN' || after.status !== 'HIDDEN');
     this.realtime.mapChanged(m.campaignId, mapId, playersToo);
+  }
+
+  async give(m: Membership, mapId: string, markerId: string, input: z.output<typeof giveItemSchema>) {
+    const map = await this.find(m, mapId);
+    const { marker, character } = await giveItem(this.db, m.campaignId, mapId, markerId, input);
+    this.realtime.characterChanged(m.campaignId, character.id, character.ownerId, false);
+    this.realtime.mapChanged(m.campaignId, mapId, map.visible && marker.status !== 'HIDDEN');
   }
 
   async removeMarker(m: Membership, mapId: string, markerId: string) {

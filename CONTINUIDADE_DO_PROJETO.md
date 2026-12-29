@@ -163,7 +163,27 @@ Depois (28/12): Fase 4 e dois pedidos.
 - Testado: 22 testes das regras, 40 de integração, build, typecheck e ensaio em navegador.
   Migração `0007` aplicada com `psql`. Não testado no Render/Supabase reais.
 
-**Próxima fase:**
-5. Janelas flutuantes: mapa junto com várias fichas.
+Depois (29/12): Fase 5 e pedidos (sem migração de banco).
+- Janelas de ficha no mapa: `SheetWindows.vue` + `windows.ts`; cada janela é um iframe da ficha com
+  `?janela=1` (sem cabeçalho). Continuam ao trocar de mapa (recarregam). Até 4.
+- Entregar item do marcador: `POST .../markers/:markerId/give`, só mestre (`maps/give.ts`).
+- Backup: `GET /campaigns/:id/backup` (ZIP, `apps/api/src/backup/`) e `/storage`, só mestre;
+  `BackupPanel.vue`, com download automático diário opcional ao abrir a campanha.
+- Importação de várias fichas de uma vez.
+- Testado: 22 testes das regras, 43 de integração, build, typecheck e ensaio em navegador.
+  Não testado no Render/Supabase reais.
+- O banco do backup de 28/12 só tinha as migrações 0001–0004: conferir se o site está atualizado.
 
-Ainda pendentes de antes: itens entre fichas, iniciativa, itens amaldiçoados.
+Depois (29/12): Fase 6 (**migração `0008_combat_conditions`**: `Character.conditions`, `Campaign.combat`).
+- Restaurar backup: `POST /api/backups/restore` (`backup/restore.*`). Cria campanha nova, nunca
+  sobrescreve. Só recoloca jogadores que já dividem campanha em que quem envia é mestre.
+  Não vêm: o combate em andamento, convites e contas.
+- Iniciativa: `apps/api/src/combat/` e `CombatPanel.vue` (campanha e mapa). Regras da p. 83.
+- Condições: `packages/rules/src/conditions.ts`, `PUT characters/:id/conditions`. Nada é aplicado
+  sozinho. Sem descrição: Abalado, Apavorado, Atordoado, Enjoado, Fatigado, Imóvel, Vulnerável
+  (o apêndice do livro não foi enviado; **não inventar**).
+- Passar item: `POST characters/:id/transfer`. Jogador só da própria ficha para outra de jogador.
+- Testado: 22 testes das regras, 47 de integração, build, typecheck e ensaio em navegador.
+  Não testado no Render/Supabase reais.
+
+**Ainda pendente:** itens amaldiçoados (p. 144–151).

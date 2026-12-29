@@ -3,7 +3,7 @@ import {
   Patch, Post, Query, Req, Res, UseGuards,
 } from '@nestjs/common';
 import {
-  folderSchema, fogSchema, markerSchema, MAX_UPLOAD_BYTES, tokenSchema, updateMapSchema, updateMarkerSchema,
+  folderSchema, fogSchema, giveItemSchema, markerSchema, MAX_UPLOAD_BYTES, tokenSchema, updateMapSchema, updateMarkerSchema,
   updateTokenSchema,
 } from '@ordem/shared';
 import type { Request, Response } from 'express';
@@ -100,6 +100,18 @@ export class MapsController {
     @Body(new ZodPipe(updateMarkerSchema)) body: z.output<typeof updateMarkerSchema>,
   ) {
     return this.maps.updateMarker(member, id, markerId, body);
+  }
+
+  @Post('maps/:mapId/markers/:markerId/give')
+  @MasterOnly()
+  @HttpCode(204)
+  give(
+    @Member() member: Membership,
+    @Param('mapId', ParseUUIDPipe) id: string,
+    @Param('markerId', ParseUUIDPipe) markerId: string,
+    @Body(new ZodPipe(giveItemSchema)) body: z.output<typeof giveItemSchema>,
+  ) {
+    return this.maps.give(member, id, markerId, body);
   }
 
   @Delete('maps/:mapId/markers/:markerId')

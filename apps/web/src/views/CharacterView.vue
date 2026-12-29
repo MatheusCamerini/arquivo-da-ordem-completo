@@ -11,6 +11,8 @@ import DiceTab from '../components/DiceTab.vue';
 import SheetAbilities from '../components/SheetAbilities.vue';
 import SheetBuild from '../components/SheetBuild.vue';
 import SheetGear from '../components/SheetGear.vue';
+import Conditions from '../components/Conditions.vue';
+import TransferItem from '../components/TransferItem.vue';
 import SheetSkills from '../components/SheetSkills.vue';
 import Vitals from '../components/Vitals.vue';
 import { download } from '../exportSheet';
@@ -67,6 +69,8 @@ function numbers(sheet: SheetData): SheetData {
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 let clean: Draft | null = null;
 const dirty = computed(() => !!draft.value && !same(draft.value, clean));
+/** A janela flutuante pergunta antes de fechar uma ficha com alterações. */
+(window as Window & { sheetDirty?: () => boolean }).sheetDirty = () => dirty.value;
 
 function accept(data: CharacterDto, discard = false) {
   server.value = data;
@@ -223,8 +227,8 @@ const threatFields = { attributes: 'Atributos', skills: 'Perícias', resistances
 
 <template>
   <p class="row wrap">
-    <RouterLink :to="back">{{ fromMap ? 'Voltar ao mapa' : 'Voltar à campanha' }}</RouterLink>
-    <RouterLink :to="`/campanhas/${id}/regras`">Consultar regras</RouterLink>
+    <RouterLink class="voltar" :to="back">{{ fromMap ? 'Voltar ao mapa' : 'Voltar à campanha' }}</RouterLink>
+    <RouterLink class="voltar" :to="`/campanhas/${id}/regras`">Consultar regras</RouterLink>
   </p>
   <p v-if="error" class="error" role="alert">{{ error }}</p>
   <p v-if="!server" class="muted">Carregando…</p>
@@ -253,6 +257,9 @@ const threatFields = { attributes: 'Atributos', skills: 'Perícias', resistances
       <span v-for="t in status" :key="t" class="tag off">{{ t }}</span>
       <span v-if="massive" class="error">{{ massive }}</span>
     </p>
+    <Conditions
+      :campaign-id="id" :character-id="characterId" :active="server.conditions ?? []" :editable="can!.vitals" @changed="refresh()"
+    />
     <details v-if="kind !== 'THREAT' && can!.vitals" class="rest">
       <summary>Descanso (interlúdio)</summary>
       <div class="row wrap">
@@ -339,6 +346,9 @@ const threatFields = { attributes: 'Atributos', skills: 'Perícias', resistances
 
       <fieldset v-else-if="current === 'gear'" class="plain" :disabled="!can!.gear">
         <SheetGear :gear="draft.sheet.gear" :derived="derived!" :build="draft.sheet.build" :strict="strict" />
+        <TransferItem
+          :campaign-id="id" :character-id="characterId" :inventory="draft.sheet.gear.inventory" :dirty="dirty" @changed="refresh()"
+        />
       </fieldset>
 
       <fieldset v-else-if="current === 'notas'" class="plain" :disabled="!can!.profile">

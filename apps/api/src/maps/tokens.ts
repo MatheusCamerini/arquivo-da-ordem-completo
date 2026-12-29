@@ -10,7 +10,7 @@ import { isRevealed } from './fog.js';
 const MAX_TOKENS = 60;
 const include = {
   character: {
-    select: { id: true, campaignId: true, name: true, kind: true, ownerId: true, revealed: true, image: portraitSelect },
+    select: { id: true, campaignId: true, name: true, kind: true, ownerId: true, revealed: true, conditions: true, image: portraitSelect },
   },
 } as const;
 
@@ -35,7 +35,7 @@ export async function listTokens(db: PrismaService, m: Membership, map: GameMap)
     return [{
       id: t.id, name: c.name, x: t.x, y: t.y, npc: c.kind !== 'PC',
       movable: master || (own && free),
-      ...(open ? { characterId: c.id, portrait: portraitOf(c) } : {}),
+      ...(open ? { characterId: c.id, portrait: portraitOf(c), conditions: c.conditions as string[] } : {}),
       ...(master ? { hidden: t.hidden } : {}),
     }];
   });

@@ -4,6 +4,9 @@ import { ServerEvents, type CharacterSummaryDto, type MapDto, type MapListDto, t
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import MapTokens from '../components/MapTokens.vue';
+import CombatPanel from '../components/CombatPanel.vue';
+import SheetWindows from '../components/SheetWindows.vue';
+import { openWindow } from '../windows';
 import { api, ApiError } from '../api';
 import { connected, getSocket } from '../socket';
 import { useAction } from '../useAction';
@@ -33,7 +36,7 @@ async function refresh() {
   try {
     const data = await api<MapDto>('GET', url);
     const list = data.fog !== undefined ? await api<MapListDto>('GET', `/campaigns/${props.id}/maps`) : null;
-    const all = list ? await api<CharacterSummaryDto[]>('GET', `/campaigns/${props.id}/characters`) : [];
+    const all = await api<CharacterSummaryDto[]>('GET', `/campaigns/${props.id}/characters`);
     if (request !== latest) return;
     sheets.value = all;
     cast.value = all.filter((c) => c.kind !== 'PC');
@@ -132,6 +135,35 @@ function up() {
 const paintAll = (reveal: boolean) =>
   confirm(reveal ? 'Revelar o mapa inteiro?' : 'Esconder o mapa inteiro?') && paint({ reveal, all: true });
 
+/* janelas de ficha */
+const open = (characterId: string, name?: string) =>
+  openWindow(props.id, characterId, name ?? sheets.value.find((c) => c.id === characterId)?.name ?? 'Ficha');
+function openChoice(event: Event) {
+  const select = event.target as HTMLSelectElement;
+  if (select.value) open(select.value);
+  select.value = '';
+}
+
+/* entregar itens */
+const takers = computed(() => sheets.value.filter((c) => c.kind !== 'THREAT')
+  .sort((a, b) => Number(b.kind === 'PC') - Number(a.kind === 'PC')));
+const receiver = ref('');
+const take = ref(true);
+const given = ref('');
+/** Só dá para entregar o que já está salvo no ponto. */
+const isSaved = (item: MarkerItem, i: number) => {
+  const s = marker.value?.items?.[i];
+  return !!s && s.name === item.name && s.description === item.description && (s.catalogId ?? null) === item.catalogId;
+};
+const give = (i: number) =>
+  run(async () => {
+    const name = draft.value!.items[i]!.name;
+    await api('POST', `${url}/markers/${selected.value}/give`, { characterId: receiver.value, index: i, name, take: take.value });
+    if (take.value) draft.value!.items.splice(i, 1);
+    given.value = `${name} foi para o inventário de ${takers.value.find((c) => c.id === receiver.value)?.name}.`;
+    await refresh();
+  });
+
 /* tokens */
 const tokenId = ref('');
 const token = computed(() => map.value?.tokens.find((t) => t.id === tokenId.value));
@@ -193,6 +225,7 @@ const marker = computed(() => map.value?.markers.find((m) => m.id === selected.v
 function select(m: MarkerDto) {
   tokenId.value = '';
   selected.value = m.id;
+  given.value = '';
   draft.value = master.value
     ? structuredClone({
         title: m.title, publicText: m.publicText ?? '', secretText: m.secretText ?? '', status: m.status,
@@ -289,6 +322,12 @@ const radius = computed(() => Math.max(map.value!.width, map.value!.height) / 70
       </div>
       <div class="row wrap">
         <label class="check">Zoom<input v-model.number="zoom" type="range" min="1" max="4" step="0.25" /></label>
+        <label v-if="sheets.length" class="check">Janela
+          <select @change="openChoice">
+            <option value="">Abrir ficha…</option>
+            <option v-for="c in sheets" :key="c.id" :value="c.id">{{ c.name }}</option>
+          </select>
+        </label>
         <template v-if="master">
           <button class="ghost" :disabled="busy" @click="paintAll(true)">Revelar tudo</button>
           <button class="ghost" :disabled="busy" @click="paintAll(false)">Esconder tudo</button>
@@ -328,8 +367,12 @@ const radius = computed(() => Math.max(map.value!.width, map.value!.height) / 70
       <aside class="panel">
         <template v-if="token">
           <h2>{{ token.name }}</h2>
+          <p v-if="token.conditions?.length" class="notice">{{ token.conditions.join(', ') }}</p>
           <p v-if="token.movable" class="muted">Arraste o token no mapa, ou use as setas do teclado.</p>
-          <p v-if="token.characterId"><RouterLink :to="sheetLink(token.characterId)">Abrir a ficha</RouterLink></p>
+          <div v-if="token.characterId" class="row wrap">
+            <button type="button" class="ghost" @click="open(token.characterId!, token.name)">Abrir em janela</button>
+            <RouterLink :to="sheetLink(token.characterId)">Abrir a ficha</RouterLink>
+          </div>
           <template v-if="master">
             <p v-if="covered(token)" class="notice">Este token está sob a névoa: só o dono o vê.</p>
             <label class="check"><input type="checkbox" :checked="!token.hidden" :disabled="busy" @change="tokenHidden(!token.hidden)" />Jogadores veem este token</label>
@@ -370,6 +413,7 @@ const radius = computed(() => Math.max(map.value!.width, map.value!.height) / 70
                 {{ sheetFor(npc.characterId)?.name ?? 'Ficha' }}
               </RouterLink>
               <label class="check"><input v-model="npc.released" type="checkbox" />Jogadores veem</label>
+              <button type="button" class="link" @click="open(npc.characterId)">Janela</button>
               <button type="button" class="link" @click="draft.npcs.splice(i, 1)">Remover</button>
               <small v-if="npc.released && !sheetFor(npc.characterId)?.revealed" class="muted">Ficha não revelada: eles veem só o nome.</small>
             </div>
@@ -383,10 +427,22 @@ const radius = computed(() => Math.max(map.value!.width, map.value!.height) / 70
               <button type="button" class="ghost" :disabled="!npcChoice" @click="addNpc">Adicionar NPC</button>
             </div>
             <h3>Itens neste ponto</h3>
+            <div v-if="draft.items.length && takers.length" class="give">
+              <label class="grow">Entregar para
+                <select v-model="receiver">
+                  <option value="">Escolher ficha…</option>
+                  <option v-for="c in takers" :key="c.id" :value="c.id">{{ c.name }}{{ c.kind === 'PC' ? '' : ' (NPC)' }}</option>
+                </select>
+              </label>
+              <label class="check"><input v-model="take" type="checkbox" />Tirar do ponto ao entregar</label>
+            </div>
+            <p v-if="given" class="muted" role="status">{{ given }}</p>
             <div v-for="(item, i) in draft.items" :key="i" class="entry">
               <input v-model="item.name" required placeholder="Nome do item" aria-label="Nome do item" maxlength="80" />
               <textarea v-model="item.description" rows="2" placeholder="Descrição" aria-label="Descrição do item"></textarea>
               <label class="check"><input v-model="item.released" type="checkbox" />Liberado</label>
+              <button v-if="receiver && isSaved(item, i)" type="button" class="ghost" :disabled="busy" @click="give(i)">Entregar</button>
+              <small v-else-if="receiver" class="muted">Salve o marcador para entregar este item.</small>
               <button type="button" class="link" @click="draft.items.splice(i, 1)">Remover</button>
             </div>
             <label>Item do sistema
@@ -413,7 +469,10 @@ const radius = computed(() => Math.max(map.value!.width, map.value!.height) / 70
           <p v-if="marker.portal"><RouterLink :to="`/campanhas/${id}/mapas/${marker.portal.mapId}`">Atravessar para {{ marker.portal.name }}</RouterLink></p>
           <div v-for="(npc, i) in marker.npcs" :key="i" class="npc-seen">
             <img v-if="npc.portrait" class="portrait" :src="npc.portrait" :alt="`Imagem de ${npc.name}`" referrerpolicy="no-referrer" />
-            <RouterLink v-if="npc.characterId" :to="sheetLink(npc.characterId, marker.id)">{{ npc.name }}</RouterLink>
+            <template v-if="npc.characterId">
+              <RouterLink :to="sheetLink(npc.characterId, marker.id)">{{ npc.name }}</RouterLink>
+              <button type="button" class="link" @click="open(npc.characterId!, npc.name)">Janela</button>
+            </template>
             <strong v-else>{{ npc.name }}</strong>
             <p v-if="npc.publicInfo" class="muted pre">{{ npc.publicInfo }}</p>
           </div>
@@ -460,4 +519,6 @@ const radius = computed(() => Math.max(map.value!.width, map.value!.height) / 70
       </aside>
     </div>
   </template>
+  <CombatPanel v-if="map" :campaign-id="id" :master="master" />
+  <SheetWindows :campaign-id="id" />
 </template>

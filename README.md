@@ -114,6 +114,19 @@ jogadores.
 - Ataques anotados à mão: dados de ataque como `2d20+5`, dano como `1d8+2 corte`, crítico como
   `19/x3`. Depois de salvar, role na aba “Dados”.
 
+## Janelas, entrega de itens e backup
+
+- No mapa, “Janela” abre fichas por cima (até 4), para consultar e rolar sem sair.
+- No marcador, o mestre escolhe a ficha em “Entregar para” e toca em “Entregar” no item.
+- Na campanha, “Backup e espaço” baixa um ZIP com tudo e mostra o uso do banco.
+
+## Iniciativa, condições, troca de itens e restauração
+
+- “Iniciativa” (na campanha e no mapa): o mestre marca quem entra; cada jogador rola a sua.
+- “Condições” na ficha: servem de lembrete, sem aplicar penalidades sozinhas.
+- “Combate e itens” → “Passar item para outra ficha” (com a ficha salva).
+- Na tela de campanhas, “Restaurar um backup” cria uma campanha nova a partir do ZIP.
+
 ## Testes
 
 Use um banco **descartável**:

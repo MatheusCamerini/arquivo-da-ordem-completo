@@ -3,6 +3,8 @@ import { ServerEvents, type CampaignDto, type InviteDto } from '@ordem/shared';
 import { onMounted, onUnmounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { api, ApiError } from '../api';
+import BackupPanel from '../components/BackupPanel.vue';
+import CombatPanel from '../components/CombatPanel.vue';
 import CharacterList from '../components/CharacterList.vue';
 import MapList from '../components/MapList.vue';
 import MasterPanel from '../components/MasterPanel.vue';
@@ -69,13 +71,15 @@ const leave = () =>
       <span class="tag" :class="{ off: !connected }">{{ connected ? 'Ao vivo' : 'Reconectando…' }}</span>
     </div>
     <p><RouterLink :to="`/campanhas/${id}/regras`">Consultar regras</RouterLink></p>
+    <CombatPanel :key="'c' + campaign.id" :campaign-id="campaign.id" :master="campaign.role === 'MASTER'" />
     <CharacterList :key="campaign.id" :campaign="campaign" />
     <MapList :key="'m' + campaign.id" :campaign="campaign" />
-    <section class="panel">
+    <section class="panel block">
       <h2>Rolagens</h2>
       <p class="muted">Para rolar, abra uma ficha e use a aba “Dados”.</p>
       <RollLog :key="'r' + campaign.id" :campaign-id="campaign.id" />
     </section>
+    <BackupPanel v-if="campaign.role === 'MASTER'" :key="'b' + campaign.id" :campaign-id="campaign.id" :name="campaign.name" />
     <MasterPanel v-if="campaign.role === 'MASTER'" :campaign="campaign" :invites="invites" @changed="refresh" />
     <section v-else class="panel">
       <h2>Equipe</h2>

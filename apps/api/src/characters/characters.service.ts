@@ -3,7 +3,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Inject, Inj
 import { compute, worsened, type Derived } from '@ordem/rules';
 import {
   emptySheet, type CharacterDto, type CharacterKind, type CharacterSummaryDto, type SheetData,
-  type createCharacterSchema, type importCharacterSchema, type updateCharacterSchema, type vitalsSchema,
+  type createCharacterSchema, type importCharacterSchema, type updateCharacterSchema, type transferSchema, vitalsSchema,
 } from '@ordem/shared';
 import type { z } from 'zod';
 import type { Membership } from '../campaigns/campaign.guard.js';
@@ -74,6 +74,7 @@ export class CharactersService {
       ...base,
       access: 'full',
       ownerId: c.ownerId,
+      conditions: c.conditions as string[],
       ...(m.role === 'MASTER' ? { revealed: c.revealed, publicInfo: c.publicInfo } : {}),
       vitals: {
         pv: { current: c.pv, max: max.pv, temp: c.pvTemp },
@@ -331,6 +332,68 @@ export class CharactersService {
     });
     this.realtime.characterChanged(m.campaignId, id, after.ownerId, false);
     return this.summary(after, m).vitals;
+  }
+
+  async conditions(m: Membership, id: string, list: string[]) {
+    const current = this.assertVisible(await this.db.character.findUnique({ where: { id } }), m);
+    if (!this.hasFullAccess(current, m) || !(await this.permissions(current, m)).vitals) {
+      throw new ForbiddenException('Você não pode mudar as condições desta ficha');
+    }
+    await this.db.character.update({ where: { id }, data: { conditions: [...new Set(list)] } });
+    this.realtime.characterChanged(m.campaignId, id, current.ownerId, current.revealed);
+    // Token e iniciativa mostram as condições.
+    this.realtime.combatChanged(m.campaignId);
+    const maps = await this.db.mapToken.findMany({ where: { characterId: id }, select: { mapId: true, hidden: true, map: { select: { visible: true } } } });
+    for (const t of maps) this.realtime.mapChanged(m.campaignId, t.mapId, t.map.visible && !t.hidden);
+  }
+
+  /** Para quem dá para passar itens: só nome, sem abrir a ficha de ninguém. */
+  async transferTargets(m: Membership) {
+    return this.db.character.findMany({
+      where: { campaignId: m.campaignId, kind: m.role === 'MASTER' ? { in: ['PC', 'NPC'] } : 'PC' },
+      select: { id: true, name: true },
+      orderBy: { name: 'asc' },
+    });
+  }
+
+  async transfer(m: Membership, id: string, input: z.output<typeof transferSchema>) {
+    if (id === input.toId) throw new BadRequestException('Escolha outra ficha');
+    const result = await this.db.$transaction(async (tx) => {
+      // Sempre na mesma ordem, para duas trocas simultâneas não travarem uma à outra.
+      for (const row of [id, input.toId].sort()) await tx.$queryRaw`SELECT 1 FROM "Character" WHERE "id" = ${row}::uuid FOR UPDATE`;
+      const from = this.assertVisible(await tx.character.findUnique({ where: { id } }), m);
+      if (from.kind === 'THREAT' || !this.hasFullAccess(from, m) || !(await this.permissions(from, m)).gear) {
+        throw new ForbiddenException('Você não pode mexer no inventário desta ficha');
+      }
+      const to = await tx.character.findUnique({ where: { id: input.toId } });
+      const allowed = to?.campaignId === m.campaignId && (to.kind === 'PC' || (m.role === 'MASTER' && to.kind === 'NPC'));
+      if (!to || !allowed) throw new BadRequestException('Destino inválido');
+
+      const source = sheetOf(from);
+      const target = sheetOf(to);
+      const item = source.gear.inventory[input.index];
+      if (!item || item.name !== input.name || item.quantity < input.quantity) {
+        throw new ConflictException('O inventário mudou. Recarregue e tente de novo.');
+      }
+      const left = item.quantity - input.quantity;
+      const give = { ...item, quantity: input.quantity, equipped: false, favorite: false };
+      const mine = source.gear.inventory.flatMap((x, i) => (i !== input.index ? [x] : left ? [{ ...x, quantity: left }] : []));
+      const theirs = [...target.gear.inventory];
+      const same = theirs.findIndex((x) => !x.equipped && x.name === give.name && (x.catalogId ?? null) === (give.catalogId ?? null)
+        && x.notes === give.notes && x.rank === give.rank && (x.mods ?? []).join() === (give.mods ?? []).join());
+      if (same >= 0) theirs[same] = { ...theirs[same]!, quantity: Math.min(9999, theirs[same]!.quantity + give.quantity) };
+      else if (theirs.length >= 100) throw new BadRequestException('O inventário de destino está cheio');
+      else theirs.push(give);
+
+      for (const [row, sheet, inventory] of [[from, source, mine], [to, target, theirs]] as const) {
+        const data = { ...sheet, gear: { ...sheet.gear, inventory } };
+        await tx.character.update({
+          where: { id: row.id }, data: { data: data as unknown as Prisma.InputJsonValue, version: { increment: 1 } },
+        });
+      }
+      return { from, to };
+    });
+    for (const c of [result.from, result.to]) this.realtime.characterChanged(m.campaignId, c.id, c.ownerId, c.revealed);
   }
 
   async remove(m: Membership, id: string) {

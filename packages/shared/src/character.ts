@@ -124,6 +124,7 @@ export interface CharacterSummaryDto {
   kind: CharacterKind;
   /** 'public': o jogador só recebe nome e informação liberada. */
   access: 'full' | 'public';
+  conditions?: string[];
   ownerId?: string | null;
   revealed?: boolean;
   vitals?: { pv: Vital; pe: Vital; san: Vital };

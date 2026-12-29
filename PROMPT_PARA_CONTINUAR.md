@@ -15,5 +15,4 @@ Regras:
 - Não invente regras do jogo; use só o livro básico que eu enviar.
 - Não tenho orçamento nem domínio. Fale comigo em português.
 
-**Próxima tarefa: Fase 5, janelas flutuantes** (mapa aberto junto com várias fichas). O estado
-atual está no fim do `CONTINUIDADE_DO_PROJETO.md`.
+**Próxima tarefa:** o que o usuário pedir; pendências no fim do `CONTINUIDADE_DO_PROJETO.md`.

@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 export * from './character.js';
 export * from './map.js';
+export * from './combat.js';
 export * from './rolls.js';
 export * from './rules.js';
 
@@ -82,4 +83,8 @@ export const ServerEvents = {
   characterChanged: 'character.changed',
   mapChanged: 'map.changed',
   rollsChanged: 'rolls.changed',
+  combatChanged: 'combat.changed',
 } as const;
+
+/** Espaço usado, em bytes. */
+export interface StorageDto { database: number; limit: number; maps: number; portraits: number; sheets: number }

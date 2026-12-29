@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { CampaignSummaryDto } from '@ordem/shared';
+import type { CampaignSummaryDto, RestoreDto } from '@ordem/shared';
 import { onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { api } from '../api';
@@ -20,6 +20,22 @@ const create = () =>
     const campaign = await api<CampaignSummaryDto>('POST', '/campaigns', { name: name.value });
     await router.push(`/campanhas/${campaign.id}`);
   });
+
+const restored = ref<RestoreDto | null>(null);
+async function restore(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  restored.value = null;
+  await run(async () => {
+    const res = await fetch('/api/backups/restore', { method: 'POST', headers: { 'content-type': 'application/zip' }, body: file });
+    const data = await res.json().catch(() => undefined);
+    if (!res.ok) throw new Error(data?.message ?? 'Não foi possível restaurar o backup.');
+    restored.value = data as RestoreDto;
+    campaigns.value = await api<CampaignSummaryDto[]>('GET', '/campaigns');
+  });
+}
 
 const join = () =>
   run(async () => {
@@ -42,6 +58,16 @@ const join = () =>
           <span class="tag">{{ c.role === 'MASTER' ? 'Mestre' : 'Jogador' }}</span>
         </li>
       </ul>
+    </section>
+    <section class="panel">
+      <h2>Restaurar um backup</h2>
+      <label>Arquivo ZIP do backup<input type="file" accept=".zip,application/zip" :disabled="busy" @change="restore" /></label>
+      <p class="muted">Cria uma campanha nova com o conteúdo do arquivo, com você como mestre. Nada do que já existe muda.</p>
+      <p v-if="busy" role="status">Aguarde…</p>
+      <div v-if="restored" role="status">
+        <p><RouterLink :to="`/campanhas/${restored.id}`">Abrir {{ restored.name }}</RouterLink>: {{ restored.characters }} fichas e {{ restored.maps }} mapas.</p>
+        <ul v-if="restored.warnings.length" class="muted"><li v-for="(w, i) in restored.warnings" :key="i">{{ w }}</li></ul>
+      </div>
     </section>
     <section class="panel">
       <h2>Entrar com convite</h2>

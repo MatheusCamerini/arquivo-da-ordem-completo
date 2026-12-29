@@ -8,6 +8,12 @@ import { CampaignsController } from './campaigns/campaigns.controller.js';
 import { CampaignsService } from './campaigns/campaigns.service.js';
 import { PrismaModule } from './common/prisma.service.js';
 import { RateLimiter } from './common/rate-limit.js';
+import { BackupController } from './backup/backup.controller.js';
+import { BackupService } from './backup/backup.service.js';
+import { RestoreController } from './backup/restore.controller.js';
+import { RestoreService } from './backup/restore.service.js';
+import { CombatController } from './combat/combat.controller.js';
+import { CombatService } from './combat/combat.service.js';
 import { CharactersController } from './characters/characters.controller.js';
 import { CharactersService } from './characters/characters.service.js';
 import { RulesController } from './rules/rules.controller.js';
@@ -21,9 +27,12 @@ import { RealtimeGateway } from './realtime/realtime.gateway.js';
 
 @Module({
   imports: [PrismaModule],
-  controllers: [AuthController, CampaignsController, CharactersController, HealthController, MapsController, RollsController, RulesController],
+  controllers: [AuthController, BackupController, CombatController, RestoreController, CampaignsController, CharactersController, HealthController, MapsController, RollsController, RulesController],
   providers: [
     AuthService,
+    BackupService,
+    CombatService,
+    RestoreService,
     SessionService,
     SessionGuard,
     CampaignGuard,
