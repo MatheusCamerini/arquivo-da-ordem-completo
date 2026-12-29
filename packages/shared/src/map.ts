@@ -11,6 +11,7 @@ export const updateMapSchema = z.strictObject({
   folderId: z.uuid().nullable().optional(),
   visible: z.boolean().optional(),
 });
+export const activeVariantSchema = z.strictObject({ variantId: z.uuid().nullable() });
 /** Retângulo em células; `all` cobre o mapa inteiro. */
 export const fogSchema = z.strictObject({
   reveal: z.boolean(),
@@ -73,6 +74,9 @@ export interface MapDto extends MapSummaryDto {
   fog?: string;
   markers: MarkerDto[];
   tokens: TokenDto[];
+  /** Só o mestre: os jogadores recebem apenas a imagem escolhida. */
+  variantId?: string | null;
+  variants?: { id: string; name: string }[];
 }
 
 export const tokenSchema = z.strictObject({

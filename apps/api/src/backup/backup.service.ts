@@ -25,7 +25,9 @@ export class BackupService {
     const [row] = await this.db.$queryRaw<{ database: bigint; maps: bigint; portraits: bigint; sheets: bigint }[]>`
       SELECT pg_database_size(current_database()) AS database,
         (SELECT coalesce(sum(octet_length(i."data")), 0) FROM "MapImage" i
-          JOIN "GameMap" g ON g."id" = i."mapId" WHERE g."campaignId" = ${campaignId}::uuid)::bigint AS maps,
+          JOIN "GameMap" g ON g."id" = i."mapId" WHERE g."campaignId" = ${campaignId}::uuid)::bigint
+        + (SELECT coalesce(sum(octet_length(v."data")), 0) FROM "MapVariant" v
+          JOIN "GameMap" g ON g."id" = v."mapId" WHERE g."campaignId" = ${campaignId}::uuid)::bigint AS maps,
         (SELECT coalesce(sum(octet_length(i."data")), 0) FROM "CharacterImage" i
           JOIN "Character" c ON c."id" = i."characterId" WHERE c."campaignId" = ${campaignId}::uuid)::bigint AS portraits,
         (SELECT coalesce(sum(pg_column_size(c."data")), 0) FROM "Character" c
@@ -46,7 +48,9 @@ export class BackupService {
     const [characters, folders, maps, rules, rolls] = await Promise.all([
       this.db.character.findMany({ where, orderBy: { createdAt: 'asc' }, include: { image: { select: { url: true } } } }),
       this.db.mapFolder.findMany({ where }),
-      this.db.gameMap.findMany({ where, orderBy: { createdAt: 'asc' }, include: { markers: true, tokens: true } }),
+      this.db.gameMap.findMany({
+        where, orderBy: { createdAt: 'asc' }, include: { markers: true, tokens: true, variants: { select: { id: true, name: true }, orderBy: { createdAt: 'asc' } } },
+      }),
       this.db.campaignRule.findMany({ where }),
       this.db.diceRoll.findMany({ where, orderBy: { createdAt: 'asc' } }),
     ]);
@@ -79,6 +83,12 @@ export class BackupService {
     for (const map of maps) {
       const image = await this.db.mapImage.findUnique({ where: { mapId: map.id } });
       if (image) await zip.add(fileName('imagens/mapas', map.name, 'webp'), Buffer.from(image.data));
+    }
+    for (const map of maps) {
+      for (const v of map.variants) {
+        const row = await this.db.mapVariant.findUnique({ where: { id: v.id }, select: { data: true } });
+        if (row) await zip.add(fileName('imagens/versoes', `${map.name} - ${v.name}`, 'webp'), Buffer.from(row.data));
+      }
     }
     for (const c of characters) {
       const image = await this.db.characterImage.findUnique({ where: { characterId: c.id }, select: { data: true } });

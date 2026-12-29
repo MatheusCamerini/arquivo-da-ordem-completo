@@ -125,6 +125,8 @@ export interface CharacterSummaryDto {
   /** 'public': o jogador só recebe nome e informação liberada. */
   access: 'full' | 'public';
   conditions?: string[];
+  /** Só o mestre. */
+  folder?: string;
   ownerId?: string | null;
   revealed?: boolean;
   vitals?: { pv: Vital; pe: Vital; san: Vital };
@@ -139,6 +141,10 @@ export interface CharacterDto extends CharacterSummaryDto {
   derived?: Derived | null;
   can?: { profile: boolean; build: boolean; gear: boolean; vitals: boolean; delete: boolean; manage: boolean };
 }
+
+export const sheetFolderSchema = z.strictObject({
+  ids: z.array(z.uuid()).min(1).max(200), folder: z.string().trim().max(40),
+});
 
 const bar = z.object({ current: count, temp: count });
 /** Arquivo gerado por "Exportar → Cópia em JSON". */

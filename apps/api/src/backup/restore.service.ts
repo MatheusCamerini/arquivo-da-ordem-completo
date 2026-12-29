@@ -27,6 +27,7 @@ const backupSchema = z.object({
   characters: z.array(z.object({
     id, kind: z.enum(['PC', 'NPC', 'THREAT']), name: z.string().min(1).max(80), ownerId: id.nullable(),
     inCreation: z.boolean(), revealed: z.boolean(), publicInfo: z.string().max(5000),
+    folder: z.string().max(40).default(''),
     conditions: z.array(z.string().max(40)).max(20).default([]),
     data: z.record(z.string(), z.unknown()),
     pv: count, pe: count, san: count, pvTemp: count, peTemp: count, sanTemp: count,
@@ -37,6 +38,8 @@ const backupSchema = z.object({
     id, folderId: id.nullable(), name: z.string().min(1).max(80), visible: z.boolean(),
     width: z.number().int().min(1).max(3072), height: z.number().int().min(1).max(3072),
     cellSize: z.number().int().min(8).max(400), fog: z.string().max(10000).regex(/^[01]*$/), createdAt: date,
+    variantId: id.nullable().default(null),
+    variants: z.array(z.object({ id, name: z.string().min(1).max(40) })).max(6).default([]),
     markers: z.array(z.object({
       x: coordinate, y: coordinate, title: z.string().min(1).max(80),
       publicText: z.string().max(3000), secretText: z.string().max(3000), status: markerStatus,
@@ -118,6 +121,14 @@ export class RestoreService {
       if (data) mapImages.set(map.id, await webp(data, map.width, map.height));
       else warnings.push(`Mapa "${map.name}": a imagem não está no arquivo; o mapa ficou de fora.`);
     }
+    const variantImages = new Map<string, Uint8Array<ArrayBuffer>>();
+    for (const map of backup.maps) {
+      for (const v of map.variants) {
+        const data = files.get(fileName('imagens/versoes', `${map.name} - ${v.name}`, 'webp'));
+        if (data && mapImages.has(map.id)) variantImages.set(v.id, await webp(data, map.width, map.height));
+        else warnings.push(`Mapa "${map.name}": a versão "${v.name}" ficou de fora.`);
+      }
+    }
     const portraits: { characterId: string; data: Uint8Array<ArrayBuffer> | null; url: string | null }[] = [];
     for (const c of backup.characters) {
       if (!c.image) continue;
@@ -146,7 +157,11 @@ export class RestoreService {
       await tx.character.createMany({ data: characters });
       for (const p of portraits) await tx.characterImage.create({ data: p });
       await tx.mapFolder.createMany({ data: backup.mapFolders.map((f) => ({ id: ids.get(f.id)!, campaignId, name: f.name })) });
-      for (const { id: old, folderId, fog, markers: _m, tokens: _t, ...map } of maps) {
+      for (const { id: old, folderId, fog, variantId, variants, markers: _m, tokens: _t, ...map } of maps) {
+        const kept = variants.filter((v) => variantImages.has(v.id)).map((v, i) => ({
+          oldId: v.id, id: randomUUID(), name: v.name, data: variantImages.get(v.id)!,
+          createdAt: new Date(map.createdAt.getTime() + i),
+        }));
         const bytes = new Uint8Array(Math.ceil(map.width / map.cellSize) * Math.ceil(map.height / map.cellSize));
         bytes.forEach((_, i) => (bytes[i] = fog[i] === '1' ? 1 : 0));
         await tx.gameMap.create({
@@ -154,6 +169,8 @@ export class RestoreService {
             ...map, id: ids.get(old)!, campaignId, fog: bytes,
             folderId: folderId && folderIds.has(folderId) ? ids.get(folderId)! : null,
             image: { create: { data: mapImages.get(old)! } },
+            variantId: kept.find((v) => v.oldId === variantId)?.id ?? null,
+            variants: { create: kept.map(({ oldId: _o, ...v }) => v) },
           },
         });
       }

@@ -1,9 +1,9 @@
 import {
   BadRequestException, Body, Controller, Delete, Get, HttpCode, Inject, Param, ParseUUIDPipe,
-  Patch, Post, Query, Req, Res, UseGuards,
+  Patch, Post, Put, Query, Req, Res, UseGuards,
 } from '@nestjs/common';
 import {
-  folderSchema, fogSchema, giveItemSchema, markerSchema, MAX_UPLOAD_BYTES, tokenSchema, updateMapSchema, updateMarkerSchema,
+  activeVariantSchema, folderSchema, fogSchema, giveItemSchema, markerSchema, MAX_UPLOAD_BYTES, tokenSchema, updateMapSchema, updateMarkerSchema,
   updateTokenSchema,
 } from '@ordem/shared';
 import type { Request, Response } from 'express';
@@ -18,6 +18,8 @@ const uploadQuery = z.object({
   name: z.string().trim().min(1, 'Informe o nome do mapa').max(80),
   folderId: z.uuid().optional(),
 });
+
+const variantQuery = z.object({ name: z.string().trim().min(1, 'Informe o nome da versão').max(40) });
 
 @Controller('api/campaigns/:campaignId')
 @UseGuards(SessionGuard, CampaignGuard)
@@ -67,6 +69,40 @@ export class MapsController {
   @HttpCode(204)
   remove(@Member() member: Membership, @Param('mapId', ParseUUIDPipe) id: string) {
     return this.maps.remove(member, id);
+  }
+
+  @Post('maps/:mapId/variants')
+  @MasterOnly()
+  async addVariant(
+    @Member() member: Membership,
+    @Param('mapId', ParseUUIDPipe) id: string,
+    @Query(new ZodPipe(variantQuery)) query: z.output<typeof variantQuery>,
+    @Req() req: Request,
+  ) {
+    if (!req.headers['content-type']?.startsWith('image/')) throw new BadRequestException('Envie um arquivo de imagem');
+    return this.maps.addVariant(member, id, query.name, await readBody(req, MAX_UPLOAD_BYTES));
+  }
+
+  @Put('maps/:mapId/variant')
+  @MasterOnly()
+  @HttpCode(204)
+  useVariant(
+    @Member() member: Membership,
+    @Param('mapId', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(activeVariantSchema)) body: z.output<typeof activeVariantSchema>,
+  ) {
+    return this.maps.useVariant(member, id, body.variantId);
+  }
+
+  @Delete('maps/:mapId/variants/:variantId')
+  @MasterOnly()
+  @HttpCode(204)
+  removeVariant(
+    @Member() member: Membership,
+    @Param('mapId', ParseUUIDPipe) id: string,
+    @Param('variantId', ParseUUIDPipe) variantId: string,
+  ) {
+    return this.maps.removeVariant(member, id, variantId);
   }
 
   @Post('maps/:mapId/fog')

@@ -7,7 +7,7 @@ import { useAction } from '../useAction';
 const props = defineProps<{ campaignId: string; characterId: string; inventory: Gear['inventory']; dirty: boolean }>();
 const emit = defineEmits<{ changed: [] }>();
 const { busy, error, run } = useAction();
-const targets = ref<{ id: string; name: string }[]>([]);
+const targets = ref<{ id: string; name: string; npc: boolean }[]>([]);
 const index = ref<number | ''>('');
 const toId = ref('');
 const quantity = ref(1);
@@ -51,7 +51,7 @@ const send = () =>
       <label class="grow">Para
         <select v-model="toId">
           <option value="">Escolher…</option>
-          <option v-for="t in others" :key="t.id" :value="t.id">{{ t.name }}</option>
+          <option v-for="t in others" :key="t.id" :value="t.id">{{ t.name }}{{ t.npc ? ' (NPC)' : '' }}</option>
         </select>
       </label>
       <button type="button" class="ghost" :disabled="busy || !item || !toId || !(quantity >= 1 && quantity <= item.quantity)" @click="send">Passar</button>

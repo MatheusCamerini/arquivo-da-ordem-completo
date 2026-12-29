@@ -16,9 +16,18 @@ const router = useRouter();
 const route = useRoute();
 /** Ponto a reabrir quando se volta de uma ficha. */
 let reopen = typeof route.query.ponto === 'string' ? route.query.ponto : '';
+/** Mapas por onde se passou para chegar aqui, do mais antigo ao anterior. */
+const trail = typeof route.query.de === 'string' ? route.query.de.split(',').filter((x) => /^[0-9a-f-]{36}$/.test(x)) : [];
+const mapLink = (target: string, past: string[]) =>
+  ({ path: `/campanhas/${props.id}/mapas/${target}`, query: past.length ? { de: past.slice(-10).join(',') } : {} });
+/** Atravessar para o mapa de onde se veio é o mesmo que voltar. */
+const portalLink = (target: string) =>
+  mapLink(target, target === trail.at(-1) ? trail.slice(0, -1) : [...trail, props.mapId]);
 /** Endereço da ficha que lembra de onde ela foi aberta. */
-const sheetLink = (characterId: string, ponto?: string) =>
-  ({ path: `/campanhas/${props.id}/fichas/${characterId}`, query: ponto ? { mapa: props.mapId, ponto } : { mapa: props.mapId } });
+const sheetLink = (characterId: string, ponto?: string) => ({
+  path: `/campanhas/${props.id}/fichas/${characterId}`,
+  query: { mapa: props.mapId, ...(ponto ? { ponto } : {}), ...(trail.length ? { de: trail.join(',') } : {}) },
+});
 const url = `/campaigns/${props.id}/maps/${props.mapId}`;
 const { busy, error, run } = useAction();
 const map = ref<MapDto | null>(null);
@@ -29,18 +38,20 @@ const cast = ref<CharacterSummaryDto[]>([]);
 const sheets = ref<CharacterSummaryDto[]>([]);
 const otherMaps = ref<MapListDto['maps']>([]);
 const master = computed(() => map.value?.fog !== undefined);
+const previous = ref<MapListDto['maps'][number] | null>(null);
 let latest = 0;
 
 async function refresh() {
   const request = ++latest;
   try {
     const data = await api<MapDto>('GET', url);
-    const list = data.fog !== undefined ? await api<MapListDto>('GET', `/campaigns/${props.id}/maps`) : null;
+    const list = data.fog !== undefined || trail.length ? await api<MapListDto>('GET', `/campaigns/${props.id}/maps`) : null;
     const all = await api<CharacterSummaryDto[]>('GET', `/campaigns/${props.id}/characters`);
     if (request !== latest) return;
     sheets.value = all;
     cast.value = all.filter((c) => c.kind !== 'PC');
     otherMaps.value = list?.maps.filter((g) => g.id !== props.mapId) ?? [];
+    previous.value = list?.maps.find((g) => g.id === trail.at(-1)) ?? null;
     if (tokenId.value && !data.tokens.some((t) => t.id === tokenId.value)) tokenId.value = '';
     map.value = data;
     folders.value = list?.folders ?? [];
@@ -66,6 +77,17 @@ onUnmounted(() => {
 
 const image = computed(() => `/api${url}/image?v=${map.value!.version}`);
 const zoom = ref(1);
+/** Só muda a tela de quem clica; fica lembrado neste navegador. */
+const showMarkers = ref(true);
+try {
+  showMarkers.value = localStorage.getItem('ver-marcadores') !== 'nao';
+} catch { /* sem armazenamento, vale o padrão */ }
+function toggleMarkers() {
+  showMarkers.value = !showMarkers.value;
+  try {
+    localStorage.setItem('ver-marcadores', showMarkers.value ? 'sim' : 'nao');
+  } catch { /* só não lembra da escolha */ }
+}
 type Mode = 'ver' | 'revelar' | 'esconder' | 'marcar' | 'mover';
 const mode = ref<Mode>('ver');
 const modes = { ver: 'Navegar', revelar: 'Revelar área', esconder: 'Esconder área', marcar: 'Novo marcador' } as const;
@@ -296,6 +318,31 @@ const rename = (event: Event) => {
   const name = (event.target as HTMLInputElement).value.trim();
   if (name && name !== map.value!.name) void change({ name });
 };
+const useVariant = (event: Event) =>
+  run(async () => {
+    await api('PUT', `${url}/variant`, { variantId: (event.target as HTMLSelectElement).value || null });
+    await refresh();
+  });
+const variantName = ref('');
+const addVariant = (event: Event) => {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  void run(async () => {
+    const name = variantName.value.trim() || file.name.replace(/\.[^.]+$/, '').slice(0, 40) || 'Versão';
+    const res = await fetch(`/api${url}/variants?name=${encodeURIComponent(name)}`, { method: 'POST', headers: { 'content-type': file.type }, body: file });
+    if (!res.ok) throw new Error((await res.json().catch(() => undefined))?.message ?? 'Não foi possível enviar a imagem');
+    variantName.value = '';
+    await refresh();
+  });
+};
+const removeVariant = (variantId: string, name: string) =>
+  run(async () => {
+    if (!confirm(`Excluir a versão “${name}”?`)) return;
+    await api('DELETE', `${url}/variants/${variantId}`);
+    await refresh();
+  });
 const destroy = () =>
   run(async () => {
     if (!confirm('Excluir este mapa e os marcadores dele?')) return;
@@ -307,7 +354,10 @@ const radius = computed(() => Math.max(map.value!.width, map.value!.height) / 70
 </script>
 
 <template>
-  <p><RouterLink :to="`/campanhas/${id}`">Voltar à campanha</RouterLink></p>
+  <p class="row wrap">
+    <RouterLink v-if="previous" :to="mapLink(previous.id, trail.slice(0, -1))">Voltar para {{ previous.name }}</RouterLink>
+    <RouterLink :to="`/campanhas/${id}`">Voltar à campanha</RouterLink>
+  </p>
   <p v-if="error" class="error" role="alert">{{ error }}</p>
   <p v-if="!map" class="muted">Carregando…</p>
   <template v-else>
@@ -322,6 +372,7 @@ const radius = computed(() => Math.max(map.value!.width, map.value!.height) / 70
       </div>
       <div class="row wrap">
         <label class="check">Zoom<input v-model.number="zoom" type="range" min="1" max="4" step="0.25" /></label>
+        <label class="check"><input type="checkbox" :checked="showMarkers" @change="toggleMarkers" />Ver marcadores</label>
         <label v-if="sheets.length" class="check">Janela
           <select @change="openChoice">
             <option value="">Abrir ficha…</option>
@@ -329,6 +380,12 @@ const radius = computed(() => Math.max(map.value!.width, map.value!.height) / 70
           </select>
         </label>
         <template v-if="master">
+          <label v-if="map.variants?.length" class="check">Versão
+            <select :value="map.variantId ?? ''" :disabled="busy" @change="useVariant">
+              <option value="">Original</option>
+              <option v-for="v in map.variants" :key="v.id" :value="v.id">{{ v.name }}</option>
+            </select>
+          </label>
           <button class="ghost" :disabled="busy" @click="paintAll(true)">Revelar tudo</button>
           <button class="ghost" :disabled="busy" @click="paintAll(false)">Esconder tudo</button>
           <label class="check"><input type="checkbox" :checked="map.visible" @change="change({ visible: !map.visible })" />Mostrar aos jogadores</label>
@@ -349,7 +406,7 @@ const radius = computed(() => Math.max(map.value!.width, map.value!.height) / 70
             <path v-if="master" class="fog" :d="fogPath" />
             <rect v-if="box" class="selection" :x="box.x" :y="box.y" :width="box.w" :height="box.h" />
             <g
-              v-for="m in map.markers" :key="m.id" class="marker" :class="[m.status.toLowerCase(), { selected: m.id === selected }]"
+              v-for="m in map.markers" v-show="showMarkers || m.id === selected || mode === 'marcar'" :key="m.id" class="marker" :class="[m.status.toLowerCase(), { selected: m.id === selected }]"
               role="button" tabindex="0" :aria-label="m.title" :transform="`translate(${m.x} ${m.y})`"
               @click="mode === 'ver' && ($event.stopPropagation(), select(m))" @keydown.enter="select(m)"
             >
@@ -364,7 +421,7 @@ const radius = computed(() => Math.max(map.value!.width, map.value!.height) / 70
         </div>
       </div>
 
-      <aside class="panel">
+      <aside class="panel map-side">
         <template v-if="token">
           <h2>{{ token.name }}</h2>
           <p v-if="token.conditions?.length" class="notice">{{ token.conditions.join(', ') }}</p>
@@ -398,7 +455,7 @@ const radius = computed(() => Math.max(map.value!.width, map.value!.height) / 70
               </select>
             </label>
             <div v-if="marker.portal" class="row wrap">
-              <RouterLink :to="`/campanhas/${id}/mapas/${marker.portal.mapId}`">Ir para {{ marker.portal.name }}</RouterLink>
+              <RouterLink :to="portalLink(marker.portal.mapId)">Ir para {{ marker.portal.name }}</RouterLink>
               <template v-if="!marker.portal.visible">
                 <span class="muted">Os jogadores não veem a passagem enquanto o destino estiver oculto.</span>
                 <button type="button" class="ghost" :disabled="busy" @click="showTarget(marker.portal.mapId)">Mostrar o destino</button>
@@ -466,7 +523,7 @@ const radius = computed(() => Math.max(map.value!.width, map.value!.height) / 70
           <h2>{{ marker.title }}</h2>
           <p v-if="marker.status !== 'DISCOVERED'" class="muted">Vocês ainda não investigaram este ponto.</p>
           <p v-else class="pre">{{ marker.publicText }}</p>
-          <p v-if="marker.portal"><RouterLink :to="`/campanhas/${id}/mapas/${marker.portal.mapId}`">Atravessar para {{ marker.portal.name }}</RouterLink></p>
+          <p v-if="marker.portal"><RouterLink :to="portalLink(marker.portal.mapId)">Atravessar para {{ marker.portal.name }}</RouterLink></p>
           <div v-for="(npc, i) in marker.npcs" :key="i" class="npc-seen">
             <img v-if="npc.portrait" class="portrait" :src="npc.portrait" :alt="`Imagem de ${npc.name}`" referrerpolicy="no-referrer" />
             <template v-if="npc.characterId">
@@ -493,7 +550,8 @@ const radius = computed(() => Math.max(map.value!.width, map.value!.height) / 70
             </li>
           </ul>
           <template v-if="master">
-            <h3>Tokens</h3>
+            <details class="side-group">
+            <summary>Tokens</summary>
             <p v-if="!sheets.length" class="muted">Crie fichas na campanha para colocá-las no mapa.</p>
             <div v-else-if="offMap.length" class="row wrap">
               <label class="grow">Colocar ficha no mapa
@@ -505,7 +563,9 @@ const radius = computed(() => Math.max(map.value!.width, map.value!.height) / 70
               <button type="button" class="ghost" :disabled="!newToken || busy" @click="placeToken">Colocar</button>
             </div>
             <p v-else class="muted">Todas as fichas já estão neste mapa.</p>
-            <h3>Este mapa</h3>
+            </details>
+            <details class="side-group">
+            <summary>Este mapa</summary>
             <label>Nome<input :value="map.name" maxlength="80" @change="rename" /></label>
             <label v-if="folders.length">Pasta
               <select :value="map.folderId ?? ''" @change="change({ folderId: ($event.target as HTMLSelectElement).value || null })">
@@ -513,12 +573,25 @@ const radius = computed(() => Math.max(map.value!.width, map.value!.height) / 70
                 <option v-for="f in folders" :key="f.id" :value="f.id">{{ f.name }}</option>
               </select>
             </label>
+            </details>
+            <details class="side-group">
+            <summary>Versões</summary>
+            <p class="muted">Mesmos marcadores, névoa e tokens; muda só a imagem, que os jogadores veem na hora. Use uma imagem do mesmo formato ({{ map.width }} × {{ map.height }}).</p>
+            <ul v-if="map.variants?.length" class="list">
+              <li v-for="v in map.variants" :key="v.id">
+                <span>{{ v.name }}<span v-if="v.id === map.variantId" class="muted"> (em uso)</span></span>
+                <button type="button" class="link" :aria-label="`Excluir a versão ${v.name}`" @click="removeVariant(v.id, v.name)">Excluir</button>
+              </li>
+            </ul>
+            <label>Nome da nova versão<input v-model="variantName" maxlength="40" placeholder="Noite" /></label>
+            <label>Imagem da versão<input type="file" accept="image/jpeg,image/png,image/webp" :disabled="busy" @change="addVariant" /></label>
+            </details>
             <button class="danger" :disabled="busy" @click="destroy">Excluir mapa</button>
           </template>
         </template>
       </aside>
+      <div class="map-below"><CombatPanel :campaign-id="id" :master="master" /></div>
     </div>
   </template>
-  <CombatPanel v-if="map" :campaign-id="id" :master="master" />
   <SheetWindows :campaign-id="id" />
 </template>

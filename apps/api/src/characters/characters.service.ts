@@ -75,7 +75,7 @@ export class CharactersService {
       access: 'full',
       ownerId: c.ownerId,
       conditions: c.conditions as string[],
-      ...(m.role === 'MASTER' ? { revealed: c.revealed, publicInfo: c.publicInfo } : {}),
+      ...(m.role === 'MASTER' ? { revealed: c.revealed, publicInfo: c.publicInfo, folder: c.folder } : {}),
       vitals: {
         pv: { current: c.pv, max: max.pv, temp: c.pvTemp },
         pe: { current: c.pe, max: max.pe, temp: c.peTemp },
@@ -349,11 +349,25 @@ export class CharactersService {
 
   /** Para quem dá para passar itens: só nome, sem abrir a ficha de ninguém. */
   async transferTargets(m: Membership) {
-    return this.db.character.findMany({
-      where: { campaignId: m.campaignId, kind: m.role === 'MASTER' ? { in: ['PC', 'NPC'] } : 'PC' },
-      select: { id: true, name: true },
-      orderBy: { name: 'asc' },
+    const rows = await this.db.character.findMany({
+      where: this.receivers(m), select: { id: true, name: true, kind: true }, orderBy: { name: 'asc' },
     });
+    return rows.map(({ id, name, kind }) => ({ id, name, npc: kind === 'NPC' }));
+  }
+
+  /**
+   * Personagens de quem joga (com dono) e fichas já reveladas. NPC não revelado
+   * não aparece para ninguém; jogador nunca passa item para NPC.
+   */
+  private receivers(m: Membership): Prisma.CharacterWhereInput {
+    const played = { kind: 'PC' as const, ownerId: { not: null } };
+    const shown = { revealed: true, kind: { in: m.role === 'MASTER' ? ['PC' as const, 'NPC' as const] : ['PC' as const] } };
+    return { campaignId: m.campaignId, OR: [played, shown] };
+  }
+
+  async setFolder(m: Membership, ids: string[], folder: string) {
+    await this.db.character.updateMany({ where: { id: { in: ids }, campaignId: m.campaignId }, data: { folder } });
+    this.realtime.characterChanged(m.campaignId, ids[0]!, null, false);
   }
 
   async transfer(m: Membership, id: string, input: z.output<typeof transferSchema>) {
@@ -365,9 +379,8 @@ export class CharactersService {
       if (from.kind === 'THREAT' || !this.hasFullAccess(from, m) || !(await this.permissions(from, m)).gear) {
         throw new ForbiddenException('Você não pode mexer no inventário desta ficha');
       }
-      const to = await tx.character.findUnique({ where: { id: input.toId } });
-      const allowed = to?.campaignId === m.campaignId && (to.kind === 'PC' || (m.role === 'MASTER' && to.kind === 'NPC'));
-      if (!to || !allowed) throw new BadRequestException('Destino inválido');
+      const to = await tx.character.findFirst({ where: { AND: [{ id: input.toId }, this.receivers(m)] } });
+      if (!to) throw new BadRequestException('Destino inválido');
 
       const source = sheetOf(from);
       const target = sheetOf(to);

@@ -20,6 +20,8 @@ enum CharacterKind {
 }
 
 model Character {
+  /// Pasta escolhida pelo mestre; vazio = sem pasta.
+  folder     String        @default("")
   tokens     MapToken[]
   image      CharacterImage?
   id         String        @id @default(uuid()) @db.Uuid
@@ -83,8 +85,23 @@ model GameMap {
   createdAt  DateTime    @default(now())
   image      MapImage?
   markers    MapMarker[]
+  /// Versão mostrada agora (dia, noite…); nulo = imagem original.
+  variantId  String?     @db.Uuid
+  variants   MapVariant[]
 
   @@index([campaignId])
+}
+
+/// Outra imagem do mesmo mapa: marcadores, névoa e tokens são os mesmos.
+model MapVariant {
+  id        String   @id @default(uuid()) @db.Uuid
+  mapId     String   @db.Uuid
+  map       GameMap  @relation(fields: [mapId], references: [id], onDelete: Cascade)
+  name      String
+  data      Bytes
+  createdAt DateTime @default(now())
+
+  @@index([mapId])
 }
 
 /// Separada para listas não carregarem a imagem.

@@ -1,9 +1,9 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Inject, Param, ParseUUIDPipe, Patch, Post, Put, Req, Res, UseGuards } from '@nestjs/common';
-import { conditionsSchema, createCharacterSchema, transferSchema, imageLinkSchema, importCharacterSchema, MAX_PORTRAIT_BYTES, updateCharacterSchema, vitalsSchema } from '@ordem/shared';
+import { conditionsSchema, createCharacterSchema, transferSchema, sheetFolderSchema, imageLinkSchema, importCharacterSchema, MAX_PORTRAIT_BYTES, updateCharacterSchema, vitalsSchema } from '@ordem/shared';
 import type { Request, Response } from 'express';
 import type { z } from 'zod';
 import { SessionGuard } from '../auth/session.guard.js';
-import { CampaignGuard, Member, type Membership } from '../campaigns/campaign.guard.js';
+import { CampaignGuard, MasterOnly, Member, type Membership } from '../campaigns/campaign.guard.js';
 import { readBody } from '../common/read-body.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { CharactersService } from './characters.service.js';
@@ -38,6 +38,13 @@ export class CharactersController {
   @Get('transfer-targets')
   transferTargets(@Member() member: Membership) {
     return this.characters.transferTargets(member);
+  }
+
+  @Put('folder')
+  @MasterOnly()
+  @HttpCode(204)
+  folder(@Member() member: Membership, @Body(new ZodPipe(sheetFolderSchema)) body: z.output<typeof sheetFolderSchema>) {
+    return this.characters.setFolder(member, body.ids, body.folder);
   }
 
   @Put(':id/conditions')

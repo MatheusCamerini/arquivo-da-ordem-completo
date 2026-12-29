@@ -87,6 +87,88 @@ async function importFiles(event: Event) {
   imported.value = files.length > 1 ? `${files.length - failed.length} de ${files.length} fichas importadas.` : '';
   error.value = failed.join(' · ');
 }
+/** Nome para mostrar o caminho de uma pasta. */
+const label = (path: string) => path.split('/').join(' / ');
+/** Todas as pastas, incluindo as que só têm outras pastas dentro, na ordem da árvore. */
+const folderPaths = computed(() => {
+  const all = new Set<string>();
+  for (const c of characters.value ?? []) {
+    const parts = (c.folder ?? '').split('/').filter(Boolean);
+    parts.forEach((_, i) => all.add(parts.slice(0, i + 1).join('/')));
+  }
+  const key = (p: string) => p.split('/').join('\u0001');
+  return [...all].sort((a, b) => key(a).localeCompare(key(b)));
+});
+const inside = (path: string, folder: string) => path === folder || path.startsWith(`${folder}/`);
+const closed = ref(new Set<string>());
+const toggle = (key: string) => {
+  if (!closed.value.delete(key)) closed.value.add(key);
+};
+/** Pastas do mestre primeiro; o que está sem pasta se separa por tipo. */
+const groups = computed(() => {
+  const list = characters.value ?? [];
+  const folders = folderPaths.value.map((path) => ({
+    key: `f:${path}`, path, title: path.split('/').at(-1)!, depth: path.split('/').length - 1,
+    items: list.filter((c) => c.folder === path), total: list.filter((c) => inside(c.folder ?? '', path)).length,
+  }));
+  const loose = ([['PC', 'Personagens dos jogadores'], ['NPC', 'NPCs'], ['THREAT', 'Ameaças']] as const).map(([k, title]) => {
+    const items = list.filter((c) => !c.folder && c.kind === k);
+    return { key: k as string, path: '', title: title as string, depth: 0, items, total: items.length };
+  });
+  // O que está dentro de uma pasta fechada some junto.
+  return [...folders, ...loose].filter((g) => g.total && !folderPaths.value.some((p) => closed.value.has(`f:${p}`) && g.path.startsWith(`${p}/`)));
+});
+const organizing = ref(false);
+const marked = ref<string[]>([]);
+const destination = ref('');
+const newFolder = ref('');
+const parent = ref('');
+const put = (ids: string[], folder: string) => api('PUT', `/campaigns/${props.campaign.id}/characters/folder`, { ids, folder });
+const move = () =>
+  run(async () => {
+    const created = [parent.value, newFolder.value.replaceAll('/', '-').trim()].filter(Boolean).join('/');
+    await put(marked.value, destination.value === '*' ? created : destination.value);
+    marked.value = [];
+    newFolder.value = '';
+    parent.value = '';
+    destination.value = '';
+    await refresh();
+  });
+/** Marca (ou desmarca) tudo de um grupo, com o que há nas pastas de dentro. */
+const markGroup = (g: { path: string; items: CharacterSummaryDto[] }) => {
+  const ids = (g.path ? (characters.value ?? []).filter((c) => inside(c.folder ?? '', g.path)) : g.items).map((c) => c.id);
+  const all = ids.every((id) => marked.value.includes(id));
+  marked.value = all ? marked.value.filter((id) => !ids.includes(id)) : [...new Set([...marked.value, ...ids])];
+};
+const removeMarked = () => {
+  const chosen = (characters.value ?? []).filter((c) => marked.value.includes(c.id));
+  const names = chosen.slice(0, 8).map((c) => c.name).join(', ') + (chosen.length > 8 ? ` e mais ${chosen.length - 8}` : '');
+  if (!chosen.length || !confirm(`Excluir ${chosen.length} ficha(s): ${names}?\n\nNão dá para desfazer.`)) return;
+  void run(async () => {
+    try {
+      for (const c of chosen) await api('DELETE', `/campaigns/${props.campaign.id}/characters/${c.id}`);
+    } finally {
+      marked.value = [];
+      await refresh();
+    }
+  });
+};
+/** Leva uma pasta inteira, com o que há dentro, para outro lugar. */
+const moveFolder = (path: string, event: Event) => {
+  const select = event.target as HTMLSelectElement;
+  const target = select.value === '/' ? '' : select.value;
+  const moved = select.value;
+  select.value = '';
+  if (!moved) return;
+  const next = [target, path.split('/').at(-1)!].filter(Boolean).join('/');
+  void run(async () => {
+    for (const from of folderPaths.value.filter((p) => inside(p, path))) {
+      const ids = (characters.value ?? []).filter((c) => c.folder === from).map((c) => c.id);
+      if (ids.length) await put(ids, next + from.slice(path.length));
+    }
+    await refresh();
+  });
+};
 const ownerName = (id?: string | null) => props.campaign.members.find((m) => m.userId === id)?.name;
 </script>
 
@@ -96,24 +178,59 @@ const ownerName = (id?: string | null) => props.campaign.members.find((m) => m.u
     <p v-if="error" class="error" role="alert">{{ error }} <button class="link" @click="refresh">Recarregar</button></p>
     <p v-if="!characters" class="muted">Carregando…</p>
     <p v-else-if="!characters.length" class="muted">Nenhuma ficha ainda.</p>
-    <ul v-else class="list">
-      <li v-for="c in characters" :key="c.id">
-        <RouterLink class="who" :to="`/campanhas/${campaign.id}/fichas/${c.id}`">
-          <img v-if="c.portrait" class="avatar" :src="c.portrait" alt="" referrerpolicy="no-referrer" />{{ c.name }}
-        </RouterLink>
-        <span v-if="c.vitals && !c.vitals.pv.max" class="muted">sem classe definida</span>
-        <span v-else-if="c.vitals" class="muted">
-          PV {{ c.vitals.pv.current }}/{{ c.vitals.pv.max }}
-          <template v-if="c.kind !== 'THREAT'">
-            · PE {{ c.vitals.pe.current }}/{{ c.vitals.pe.max }} · SAN {{ c.vitals.san.current }}/{{ c.vitals.san.max }}
-          </template>
-        </span>
-        <span class="tag">
-          {{ kinds[c.kind] }}<template v-if="master && ownerName(c.ownerId)"> · {{ ownerName(c.ownerId) }}</template>
-          <template v-if="master && c.revealed"> · revelado</template>
-        </span>
-      </li>
-    </ul>
+    <template v-else>
+      <div v-for="g in groups" :key="g.key" class="folder" :style="{ marginLeft: `${g.depth * 1.25}rem` }">
+        <div class="row wrap">
+          <button type="button" class="folder-head" :aria-expanded="!closed.has(g.key)" @click="toggle(g.key)">{{ closed.has(g.key) ? '▸' : '▾' }} {{ g.title }} ({{ g.total }})</button>
+          <button v-if="organizing" type="button" class="link" :aria-label="`Marcar todas de ${g.title}`" @click="markGroup(g)">Marcar todas</button>
+          <select v-if="organizing && g.path" :aria-label="`Mover a pasta ${g.title}`" :disabled="busy" @change="moveFolder(g.path, $event)">
+            <option value="">Mover esta pasta…</option>
+            <option v-if="g.depth" value="/">Para fora de todas</option>
+            <option v-for="p in folderPaths.filter((p) => !inside(p, g.path))" :key="p" :value="p">Para dentro de {{ label(p) }}</option>
+          </select>
+        </div>
+        <ul v-if="!closed.has(g.key)" class="list">
+          <li v-for="c in g.items" :key="c.id">
+            <input v-if="organizing" v-model="marked" type="checkbox" :value="c.id" :aria-label="`Marcar ${c.name}`" />
+            <RouterLink class="who" :to="`/campanhas/${campaign.id}/fichas/${c.id}`">
+              <img v-if="c.portrait" class="avatar" :src="c.portrait" alt="" referrerpolicy="no-referrer" />{{ c.name }}
+            </RouterLink>
+            <span v-if="c.vitals && !c.vitals.pv.max" class="muted">sem classe definida</span>
+            <span v-else-if="c.vitals" class="muted">
+              PV {{ c.vitals.pv.current }}/{{ c.vitals.pv.max }}
+              <template v-if="c.kind !== 'THREAT'">
+                · PE {{ c.vitals.pe.current }}/{{ c.vitals.pe.max }} · SAN {{ c.vitals.san.current }}/{{ c.vitals.san.max }}
+              </template>
+            </span>
+            <span class="tag">
+              {{ kinds[c.kind] }}<template v-if="master && ownerName(c.ownerId)"> · {{ ownerName(c.ownerId) }}</template>
+              <template v-if="master && c.revealed"> · revelado</template>
+            </span>
+          </li>
+        </ul>
+      </div>
+      <div v-if="master" class="row wrap">
+        <button type="button" class="ghost" @click="(organizing = !organizing), (marked = [])">{{ organizing ? 'Terminar' : 'Organizar ou excluir várias' }}</button>
+        <template v-if="organizing">
+          <label class="grow">Mover marcadas ({{ marked.length }}) para
+            <select v-model="destination">
+              <option value="">Sem pasta</option>
+              <option v-for="p in folderPaths" :key="p" :value="p">{{ label(p) }}</option>
+              <option value="*">Nova pasta…</option>
+            </select>
+          </label>
+          <label v-if="destination === '*'">Nome da pasta<input v-model="newFolder" maxlength="40" @keydown.enter.prevent="marked.length && newFolder.trim() && move()" /></label>
+          <label v-if="destination === '*' && folderPaths.length">Dentro de
+            <select v-model="parent">
+              <option value="">Nenhuma</option>
+              <option v-for="p in folderPaths" :key="p" :value="p">{{ label(p) }}</option>
+            </select>
+          </label>
+          <button type="button" :disabled="busy || !marked.length || (destination === '*' && !newFolder.trim())" @click="move">Mover</button>
+          <button type="button" class="danger inline" :disabled="busy || !marked.length" @click="removeMarked">Excluir marcadas ({{ marked.length }})</button>
+        </template>
+      </div>
+    </template>
     <form class="row between" @submit.prevent="create">
       <label class="grow">Nome do personagem<input v-model="name" required maxlength="80" /></label>
       <label v-if="master">Tipo

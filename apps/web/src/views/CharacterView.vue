@@ -26,7 +26,10 @@ const { query } = useRoute();
 const uuid = (value: unknown) => (typeof value === 'string' && /^[0-9a-f-]{36}$/i.test(value) ? value : '');
 const fromMap = uuid(query.mapa);
 const back = fromMap
-  ? { path: `/campanhas/${props.id}/mapas/${fromMap}`, query: uuid(query.ponto) ? { ponto: uuid(query.ponto) } : {} }
+  ? { path: `/campanhas/${props.id}/mapas/${fromMap}`, query: {
+    ...(uuid(query.ponto) ? { ponto: uuid(query.ponto) } : {}),
+    ...(typeof query.de === 'string' ? { de: query.de } : {}),
+  } }
   : { path: `/campanhas/${props.id}` };
 const url = `/campaigns/${props.id}/characters/${props.characterId}`;
 const { busy, error, run } = useAction();

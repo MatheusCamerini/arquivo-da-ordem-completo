@@ -90,7 +90,7 @@ describe('iniciativa, itens e restauração', { skip: !url && 'TEST_DATABASE_URL
     const inventory = [{ category: 'geral', name: 'Vela', quantity: 3, spaces: 1, notes: '' }];
     await send(player, 'PATCH', `${base}/characters/${pc}`, { version: sheet.version, gear: { ...sheet.sheet.gear, inventory } });
     const targets = await get(player, '/characters/transfer-targets');
-    assert.deepEqual(targets.map((t) => Object.keys(t).sort().join()), ['id,name', 'id,name']);
+    assert.deepEqual(targets.map((t) => Object.keys(t).sort().join()), ['id,name,npc', 'id,name,npc']);
     const give = (user, from, body) => post(user, `/characters/${from}/transfer`, { index: 0, name: 'Vela', quantity: 2, toId: pc2, ...body });
     assert.equal((await give(other, pc, {})).status, 404);
     assert.equal((await give(player, pc, { toId: npc })).status, 400);
@@ -101,6 +101,41 @@ describe('iniciativa, itens e restauração', { skip: !url && 'TEST_DATABASE_URL
     assert.equal((await give(player, pc, { quantity: 1 })).status, 204);
     assert.equal((await get(player, `/characters/${pc}`)).sheet.gear.inventory.length, 0);
     assert.equal((await get(other, `/characters/${pc2}`)).sheet.gear.inventory[0].quantity, 3);
+  });
+
+  test('destinos: NPC não revelado não aparece para ninguém', async () => {
+    const names = async (user) => (await get(user, '/characters/transfer-targets')).map((t) => t.name);
+    assert.deepEqual(await names(master), ['Ana', 'Bia']);
+    const loose = await make(master, 'Sem dono', 'PC');
+    assert.deepEqual(await names(player), ['Ana', 'Bia']);
+    const res = await post(player, `/characters/${pc2}/transfer`, { index: 0, name: 'Vela', quantity: 1, toId: loose });
+    assert.ok(res.status === 400 || res.status === 404);
+    await send(master, 'DELETE', `${base}/characters/${loose}`);
+  });
+
+  test('pastas de fichas: só o mestre', async () => {
+    const put = (user) => send(user, 'PUT', `${base}/characters/folder`, { ids: [npc, threat], folder: 'Vila' });
+    assert.equal((await put(player)).status, 403);
+    assert.equal((await put(master)).status, 204);
+    assert.equal((await get(master, '/characters')).find((c) => c.id === npc).folder, 'Vila');
+    assert.ok((await get(player, '/characters')).every((c) => c.folder === undefined));
+  });
+
+  test('versões do mapa: mesmos marcadores, só o mestre troca', async () => {
+    const add = (body) => upload(`${base}/maps/${map}/variants?name=Noite`, body, 'image/png');
+    const wide = await (await import('sharp')).default({ create: { width: 40, height: 10, channels: 3, background: '#111' } }).png().toBuffer();
+    assert.equal((await add(wide)).status, 400, 'formato diferente');
+    const { id } = await (await add(png)).json();
+    assert.equal((await send(player, 'PUT', `${base}/maps/${map}/variant`, { variantId: id })).status, 403);
+    await send(master, 'PATCH', `${base}/maps/${map}`, { visible: true });
+    const before = await get(player, `/maps/${map}`);
+    assert.equal((await send(master, 'PUT', `${base}/maps/${map}/variant`, { variantId: id })).status, 204);
+    const seen = await get(player, `/maps/${map}`);
+    assert.ok(seen.version > before.version && seen.variants === undefined && seen.variantId === undefined);
+    const mine = await get(master, `/maps/${map}`);
+    assert.deepEqual([mine.variantId, mine.variants.map((v) => v.name), mine.markers.length], [id, ['Noite'], 1]);
+    const image = await fetch(`${origin}${base}/maps/${map}/image`, { headers: { cookie: player.cookie } });
+    assert.equal(image.status, 200);
   });
 
   test('restaurar o backup cria uma campanha nova igual', async () => {
@@ -122,6 +157,9 @@ describe('iniciativa, itens e restauração', { skip: !url && 'TEST_DATABASE_URL
     assert.equal(casa.markers[0].portal.name, 'Porao');
     assert.equal(casa.markers[0].npcs[0].characterId, list[2].id);
     assert.equal(casa.tokens[0].characterId, list[0].id);
+    assert.deepEqual(casa.variants.map((v) => v.name), ['Noite']);
+    assert.equal(casa.variantId, casa.variants[0].id);
+    assert.equal(list[2].folder, 'Vila');
     assert.equal((await send(player, 'GET', `${copy}/characters`)).status, 200, 'jogador conhecido volta');
     assert.equal((await get(master, '/characters')).length, 4, 'a original não muda');
   });

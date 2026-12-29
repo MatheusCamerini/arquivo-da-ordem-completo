@@ -18,6 +18,7 @@ type NpcLink = { characterId: string; released: boolean };
 const MAX_MAPS = 40;
 const MAX_FOLDERS = 30;
 const MAX_MARKERS = 200;
+const MAX_VARIANTS = 6;
 const MAX_SIDE = 3072; // limita a memória usada ao aplicar a névoa
 const FORMATS = ['jpeg', 'png', 'webp'];
 
@@ -140,6 +141,10 @@ export class MapsService {
       ...(master ? { fog: Array.from(map.fog).join('') } : {}),
       markers: markers.map((r) => this.marker(r, m, known, portals)),
       tokens: await listTokens(this.db, m, map),
+      ...(master ? {
+        variantId: map.variantId,
+        variants: await this.db.mapVariant.findMany({ where: { mapId: id }, select: { id: true, name: true }, orderBy: { createdAt: 'asc' } }),
+      } : {}),
     };
   }
 
@@ -149,27 +154,74 @@ export class MapsService {
     if (folder?.campaignId !== m.campaignId) throw new BadRequestException('Pasta inválida');
   }
 
+  /** O arquivo é sempre decodificado e regravado: nada do original é guardado. */
+  private encode(file: Buffer, size?: { width: number; height: number }) {
+    return this.oneAtATime(async () => {
+      let out;
+      try {
+        const input = sharp(file, { limitInputPixels: 40_000_000 });
+        const meta = await input.metadata();
+        if (!meta.format || !FORMATS.includes(meta.format)) throw new Error('formato');
+        if (size) {
+          // Proporção diferente deslocaria os marcadores.
+          const turned = (meta.orientation ?? 1) > 4;
+          const ratio = turned ? meta.height! / meta.width! : meta.width! / meta.height!;
+          if (Math.abs(ratio / (size.width / size.height) - 1) > 0.02) throw new RangeError();
+        }
+        out = await input
+          .rotate()
+          .resize(size ? { ...size, fit: 'fill' } : { width: MAX_SIDE, height: MAX_SIDE, fit: 'inside', withoutEnlargement: true })
+          .flatten({ background: '#000' })
+          .webp({ quality: 82 })
+          .toBuffer({ resolveWithObject: true });
+      } catch (e) {
+        if (e instanceof RangeError) {
+          throw new BadRequestException(`A versão precisa ter o mesmo formato do mapa (${size!.width} × ${size!.height}), senão os marcadores saem do lugar`);
+        }
+        throw new BadRequestException('Envie uma imagem JPG, PNG ou WebP válida (até 40 megapixels)');
+      }
+      return out;
+    });
+  }
+
+  async addVariant(m: Membership, mapId: string, name: string, file: Buffer) {
+    const map = await this.find(m, mapId);
+    if ((await this.db.mapVariant.count({ where: { mapId } })) >= MAX_VARIANTS) {
+      throw new BadRequestException(`Limite de ${MAX_VARIANTS} versões por mapa`);
+    }
+    const image = await this.encode(file, { width: map.width, height: map.height });
+    const { id } = await this.db.mapVariant.create({ data: { mapId, name, data: new Uint8Array(image.data) }, select: { id: true } });
+    this.realtime.mapChanged(m.campaignId, mapId, false);
+    return { id };
+  }
+
+  private async showImage(m: Membership, map: GameMap, variantId: string | null) {
+    await this.db.gameMap.update({ where: { id: map.id }, data: { variantId, version: { increment: 1 } } });
+    this.realtime.mapChanged(m.campaignId, map.id, map.visible);
+  }
+
+  async useVariant(m: Membership, mapId: string, variantId: string | null) {
+    const map = await this.find(m, mapId);
+    if (variantId && !(await this.db.mapVariant.count({ where: { id: variantId, mapId } }))) {
+      throw new NotFoundException('Versão não encontrada');
+    }
+    await this.showImage(m, map, variantId);
+  }
+
+  async removeVariant(m: Membership, mapId: string, variantId: string) {
+    const map = await this.find(m, mapId);
+    const { count } = await this.db.mapVariant.deleteMany({ where: { id: variantId, mapId } });
+    if (!count) throw new NotFoundException('Versão não encontrada');
+    if (map.variantId === variantId) await this.showImage(m, map, null);
+    else this.realtime.mapChanged(m.campaignId, mapId, false);
+  }
+
   async create(m: Membership, name: string, folderId: string | null, file: Buffer) {
     await this.assertFolder(m, folderId);
     if ((await this.db.gameMap.count({ where: { campaignId: m.campaignId } })) >= MAX_MAPS) {
       throw new BadRequestException(`Limite de ${MAX_MAPS} mapas por campanha`);
     }
-    // O arquivo é sempre decodificado e regravado: nada do original é guardado.
-    const image = await this.oneAtATime(async () => {
-      try {
-        const input = sharp(file, { limitInputPixels: 40_000_000 });
-        const { format } = await input.metadata();
-        if (!format || !FORMATS.includes(format)) throw new Error('formato');
-        return await input
-          .rotate()
-          .resize({ width: MAX_SIDE, height: MAX_SIDE, fit: 'inside', withoutEnlargement: true })
-          .flatten({ background: '#000' })
-          .webp({ quality: 82 })
-          .toBuffer({ resolveWithObject: true });
-      } catch {
-        throw new BadRequestException('Envie uma imagem JPG, PNG ou WebP válida (até 40 megapixels)');
-      }
-    });
+    const image = await this.encode(file);
     const { width, height } = image.info;
     const cellSize = Math.max(8, Math.ceil(Math.max(width, height) / 48));
     const { cols, rows } = gridOf({ width, height, cellSize });
@@ -224,7 +276,9 @@ export class MapsService {
   async image(m: Membership, id: string): Promise<Buffer> {
     const map = await this.find(m, id);
     const load = async () => {
-      const row = await this.db.mapImage.findUniqueOrThrow({ where: { mapId: id } });
+      const row = map.variantId
+        ? await this.db.mapVariant.findUniqueOrThrow({ where: { id: map.variantId }, select: { data: true } })
+        : await this.db.mapImage.findUniqueOrThrow({ where: { mapId: id } });
       return Buffer.from(row.data);
     };
     if (m.role === 'MASTER') return load();

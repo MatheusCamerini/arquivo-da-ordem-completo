@@ -1,0 +1,15 @@
+ALTER TABLE "Character" ADD COLUMN "folder" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "GameMap" ADD COLUMN "variantId" UUID;
+
+CREATE TABLE "MapVariant" (
+    "id" UUID NOT NULL,
+    "mapId" UUID NOT NULL,
+    "name" TEXT NOT NULL,
+    "data" BYTEA NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "MapVariant_pkey" PRIMARY KEY ("id")
+);
+CREATE INDEX "MapVariant_mapId_idx" ON "MapVariant"("mapId");
+ALTER TABLE "MapVariant" ADD CONSTRAINT "MapVariant_mapId_fkey" FOREIGN KEY ("mapId") REFERENCES "GameMap"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "MapVariant" ENABLE ROW LEVEL SECURITY;
