@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Inject, Param, ParseUUIDPipe, Patch, Post, Put, Req, Res, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Inject, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req, Res, UseGuards } from '@nestjs/common';
 import { conditionsSchema, createCharacterSchema, transferSchema, sheetFolderSchema, imageLinkSchema, importCharacterSchema, MAX_PORTRAIT_BYTES, updateCharacterSchema, vitalsSchema, tokenStyleSchema } from '@ordem/shared';
 import type { Request, Response } from 'express';
 import type { z } from 'zod';
@@ -65,6 +65,20 @@ export class CharactersController {
     @Body(new ZodPipe(tokenStyleSchema)) body: z.output<typeof tokenStyleSchema>,
   ) {
     return this.characters.tokenStyle(member, id, body);
+  }
+
+  @Post(':id/token-image')
+  @HttpCode(204)
+  async tokenImage(@Member() member: Membership, @Param('id', ParseUUIDPipe) id: string, @Query('name') name: unknown, @Req() req: Request) {
+    if (!req.headers['content-type']?.startsWith('image/')) throw new BadRequestException('Envie um arquivo de imagem');
+    await this.characters.assertCanStyle(member, id);
+    return this.characters.tokenImage(member, id, typeof name === 'string' ? name.trim().slice(0, 40) : '', await readBody(req, MAX_PORTRAIT_BYTES));
+  }
+
+  @Delete(':id/token-image/:imageId')
+  @HttpCode(204)
+  removeTokenImage(@Member() member: Membership, @Param('id', ParseUUIDPipe) id: string, @Param('imageId', ParseUUIDPipe) imageId: string) {
+    return this.characters.removeTokenImage(member, id, imageId);
   }
 
   @Post(':id/transfer')

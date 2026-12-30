@@ -45,8 +45,11 @@ export class BackupService {
       where: { id: campaignId },
       include: { members: { include: { user: { select: { name: true } } } } },
     });
+    const documents = await this.db.campaignDocument.findMany({
+      where, orderBy: { createdAt: 'asc' }, select: { id: true, title: true, body: true, mime: true, createdAt: true },
+    });
     const [characters, folders, maps, rules, rolls] = await Promise.all([
-      this.db.character.findMany({ where, orderBy: { createdAt: 'asc' }, include: { image: { select: { url: true } } } }),
+      this.db.character.findMany({ where, orderBy: { createdAt: 'asc' }, include: { image: { select: { url: true } }, tokenImages: { select: { id: true, name: true }, orderBy: { createdAt: 'asc' } } } }),
       this.db.mapFolder.findMany({ where }),
       this.db.gameMap.findMany({
         where, orderBy: { createdAt: 'asc' }, include: { markers: true, tokens: true, variants: { select: { id: true, name: true }, orderBy: { createdAt: 'asc' } } },
@@ -65,6 +68,7 @@ export class BackupService {
       maps: maps.map(({ fog, ...map }) => ({ ...map, fog: Array.from(fog).join('') })),
       rules,
       rolls,
+      documents,
     }, null, 1));
 
     const fileName = namer();
@@ -93,6 +97,17 @@ export class BackupService {
     for (const c of characters) {
       const image = await this.db.characterImage.findUnique({ where: { characterId: c.id }, select: { data: true } });
       if (image?.data) await zip.add(fileName('imagens/fichas', c.name, 'webp'), Buffer.from(image.data));
+    }
+    for (const c of characters) {
+      for (const i of c.tokenImages) {
+        const row = await this.db.characterTokenImage.findUnique({ where: { id: i.id }, select: { data: true } });
+        if (row) await zip.add(fileName('imagens/tokens', `${c.name} - ${i.name}`, 'webp'), Buffer.from(row.data));
+      }
+    }
+    for (const d of documents) {
+      if (!d.mime) continue;
+      const row = await this.db.campaignDocument.findUnique({ where: { id: d.id }, select: { data: true } });
+      if (row?.data) await zip.add(fileName('documentos', d.title, d.mime === 'application/pdf' ? 'pdf' : 'webp'), Buffer.from(row.data));
     }
     await zip.end();
   }

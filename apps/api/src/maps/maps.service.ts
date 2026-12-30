@@ -106,7 +106,7 @@ export class MapsService {
     if (status !== 'DISCOVERED') return { id, x, y, title, status };
     return {
       id, x, y, title, status, publicText, npcs, portal,
-      items: items.filter((i) => i.released).map(({ name, description }) => ({ name, description })),
+      items: items.filter((i) => i.released).map(({ name, description, docId }) => ({ name, description, docId })),
     };
   }
 
@@ -333,6 +333,21 @@ export class MapsService {
     const map = await this.find(m, mapId);
     const seen = await moveToken(this.db, m, map, tokenId, input);
     this.realtime.mapChanged(m.campaignId, mapId, map.visible && seen);
+  }
+
+  /** Sem ser dono nem mestre, só sai a figura em uso. */
+  async tokenImage(m: Membership, mapId: string, tokenId: string, imageId: string | undefined) {
+    const map = await this.find(m, mapId);
+    const token = (await listTokens(this.db, m, map)).find((t) => t.id === tokenId);
+    const wanted = imageId ?? token?.style.figure;
+    if (!token || !wanted || (!token.editable && (wanted !== token.style.figure || !token.figure))) {
+      throw new NotFoundException('Figura não encontrada');
+    }
+    const row = await this.db.characterTokenImage.findFirst({
+      where: { id: wanted, character: { tokens: { some: { id: tokenId } } } }, select: { data: true },
+    });
+    if (!row) throw new NotFoundException('Figura não encontrada');
+    return Buffer.from(row.data);
   }
 
   async removeToken(m: Membership, mapId: string, tokenId: string) {

@@ -9,7 +9,7 @@ const props = defineProps<{
   /** Falso enquanto o mestre usa outra ferramenta sobre o mapa. */
   active: boolean; selected: string; names: boolean;
 }>();
-const emit = defineEmits<{ select: [id: string]; move: [id: string, x: number, y: number] }>();
+const emit = defineEmits<{ select: [id: string]; menu: [id: string, x: number, y: number]; move: [id: string, x: number, y: number] }>();
 
 const drag = ref<{ id: string; x: number; y: number; fromX: number; fromY: number; moved: boolean } | null>(null);
 const at = (t: TokenDto) => (drag.value?.id === t.id && drag.value.moved ? drag.value : t);
@@ -35,6 +35,15 @@ function up() {
   drag.value = null;
   if (d?.moved) emit('move', d.id, d.x, d.y);
 }
+/** Botão direito (ou toque longo no Android) abre a troca de imagem. */
+function menu(event: MouseEvent, t: TokenDto) {
+  if (!t.editable) return;
+  event.preventDefault();
+  drag.value = null;
+  // Pelo teclado não há ponteiro: abre junto do token.
+  const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
+  emit('menu', t.id, event.clientX || box.right, event.clientY || box.bottom);
+}
 /** Setas do teclado movem um passo. */
 function key(event: KeyboardEvent, t: TokenDto) {
   const by = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
@@ -48,13 +57,14 @@ function key(event: KeyboardEvent, t: TokenDto) {
   <div class="tokens" :class="{ idle: !active }">
     <button
       v-for="t in tokens" :key="t.id" type="button" class="token"
-      :class="{ npc: t.npc, hidden: t.hidden, movable: t.movable, selected: t.id === selected }"
-      :style="{ left: (at(t).x / width) * 100 + '%', top: (at(t).y / height) * 100 + '%', '--size': scale[t.style.size] }"
+      :class="{ npc: t.npc, free: t.style.art === 'figura' && t.figure, hidden: t.hidden, movable: t.movable, selected: t.id === selected }"
+      :style="{ left: (at(t).x / width) * 100 + '%', top: (at(t).y / height) * 100 + '%', '--size': scale[t.style.size], '--turn': `${t.style.rotation}deg`, '--flip': t.style.flip ? -1 : 1 }"
       :aria-label="`Token de ${t.name}`" :title="t.hidden ? `${t.name} (escondido dos jogadores)` : t.name"
       @pointerdown="down($event, t)" @pointermove="move" @pointerup="up" @pointercancel="drag = null"
-      @click="emit('select', t.id)" @keydown="key($event, t)"
+      @click="emit('select', t.id)" @keydown="key($event, t)" @contextmenu="menu($event, t)"
     >
-      <TokenFace :name="t.name" :npc="t.npc" :portrait="t.portrait" :look="t.style" />
+      <img v-if="t.style.art === 'figura' && t.figure" class="token-figure" :src="t.figure" alt="" draggable="false" />
+      <TokenFace v-else :name="t.name" :npc="t.npc" :portrait="t.portrait" :look="t.style" />
       <span v-if="t.conditions?.length" class="token-badge" :title="t.conditions.join(', ')">{{ t.conditions.length }}</span>
       <span v-if="names && t.style.label" class="token-name">{{ t.name }}</span>
     </button>

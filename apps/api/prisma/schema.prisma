@@ -26,6 +26,7 @@ model Character {
   folder     String        @default("")
   tokens     MapToken[]
   image      CharacterImage?
+  tokenImages CharacterTokenImage[]
   id         String        @id @default(uuid()) @db.Uuid
   campaignId String        @db.Uuid
   campaign   Campaign      @relation(fields: [campaignId], references: [id], onDelete: Cascade)
@@ -188,6 +189,7 @@ model Campaign {
   mapFolders     MapFolder[]
   rolls DiceRoll[]
   rules          CampaignRule[]
+  documents CampaignDocument[]
 }
 
 model CampaignMember {
@@ -271,4 +273,32 @@ model MapToken {
 
   @@unique([mapId, characterId])
   @@index([characterId])
+}
+
+/// Figuras próprias do token (PNG com transparência, guardado como WebP). Uma ficha pode ter várias versões.
+model CharacterTokenImage {
+  id          String    @id @default(uuid()) @db.Uuid
+  characterId String    @db.Uuid
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  name        String    @default("")
+  data        Bytes
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([characterId])
+}
+
+model CampaignDocument {
+  id         String   @id @default(uuid()) @db.Uuid
+  campaignId String   @db.Uuid
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  title      String
+  body       String   @default("")
+  /// Tipo do arquivo anexado; vazio = só texto.
+  mime       String   @default("")
+  data       Bytes?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([campaignId])
 }

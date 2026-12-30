@@ -11,7 +11,7 @@ import { isRevealed } from './fog.js';
 const MAX_TOKENS = 60;
 const include = {
   character: {
-    select: { id: true, campaignId: true, name: true, kind: true, ownerId: true, revealed: true, sharedWith: true, conditions: true, tokenStyle: true, image: portraitSelect },
+    select: { id: true, campaignId: true, name: true, kind: true, ownerId: true, revealed: true, sharedWith: true, conditions: true, tokenStyle: true, image: portraitSelect, tokenImages: { select: { id: true, name: true, updatedAt: true }, orderBy: { createdAt: 'asc' } } },
   },
 } as const;
 
@@ -33,11 +33,18 @@ export async function listTokens(db: PrismaService, m: Membership, map: GameMap)
     const own = c.kind === 'PC' && c.ownerId === m.userId;
     if (!master && (t.hidden || (!own && !isRevealed(map.fog, map, t.x, t.y)))) return [];
     const open = master || own || sees(c, m.userId);
+    const style = readTokenStyle(c.tokenStyle);
+    const link = (i: { id: string; updatedAt: Date }) => `/api/campaigns/${m.campaignId}/maps/${map.id}/tokens/${t.id}/image?f=${i.id}&v=${i.updatedAt.getTime()}`;
+    const current = c.tokenImages.find((i) => i.id === style.figure) ?? c.tokenImages[0];
     return [{
       id: t.id, name: c.name, x: t.x, y: t.y, npc: c.kind !== 'PC',
       movable: master || (own && free),
-      style: readTokenStyle(c.tokenStyle),
+      style: { ...style, figure: current?.id ?? null },
       editable: master || own,
+      // Servida pelo próprio token: quem vê o token vê a figura, sem abrir a ficha.
+      ...(current && (style.art === 'figura' || master || own) ? { figure: link(current) } : {}),
+      // As outras versões podem ser surpresa: só quem muda o token as recebe.
+      ...(master || own ? { figures: c.tokenImages.map((i) => ({ id: i.id, name: i.name, url: link(i) })) } : {}),
       ...(open ? { characterId: c.id, portrait: portraitOf(c), conditions: c.conditions as string[] } : {}),
       ...(master ? { hidden: t.hidden } : {}),
     }];

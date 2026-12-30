@@ -4,6 +4,7 @@ import { z } from 'zod';
 export * from './character.js';
 export * from './map.js';
 export * from './combat.js';
+export * from './document.js';
 export * from './token-style.js';
 export * from './rolls.js';
 export * from './rules.js';

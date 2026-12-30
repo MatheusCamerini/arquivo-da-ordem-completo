@@ -4,20 +4,26 @@ import { z } from 'zod';
 export const tokenColors = ['auto', 'turquesa', 'azul', 'roxo', 'rosa', 'vermelho', 'laranja', 'dourado', 'verde', 'branco', 'preto'] as const;
 /** "auto": corda para personagem de jogador, ferro para NPC e ameaça. */
 export const tokenFrames = ['auto', 'corda', 'ferro', 'selo', 'sangue', 'morte', 'conhecimento', 'energia', 'medo'] as const;
-export const tokenSizes = ['pequeno', 'medio', 'grande', 'enorme'] as const;
-/** "retrato" usa a imagem da ficha (ou a inicial); o resto troca por um símbolo. */
-export const tokenArts = ['retrato', 'inicial', 'caveira', 'olho', 'espada', 'chama', 'estrela', 'cruz', 'ancora'] as const;
+export const tokenSizes = ['minimo', 'mini', 'pequeno', 'medio', 'grande', 'enorme', 'gigante'] as const;
+/** "retrato" usa a imagem da ficha (ou a inicial); "figura" é um PNG solto, sem moldura; o resto são símbolos. */
+export const tokenArts = ['retrato', 'inicial', 'caveira', 'olho', 'espada', 'chama', 'estrela', 'cruz', 'ancora', 'figura'] as const;
 export const tokenFocus = ['centro', 'topo'] as const;
 
 export const tokenStyleSchema = z.strictObject({
   color: z.enum(tokenColors).default('auto'),
   frame: z.enum(tokenFrames).default('auto'),
-  size: z.enum(tokenSizes).default('medio'),
+  size: z.enum(tokenSizes).default('pequeno'),
   art: z.enum(tokenArts).default('retrato'),
   focus: z.enum(tokenFocus).default('centro'),
   /** Faixa com o nome embaixo do token. */
-  label: z.boolean().default(true),
+  label: z.boolean().default(false),
+  /** Giro em graus e espelhamento, só da imagem. */
+  rotation: z.number().int().min(0).max(359).default(0),
+  flip: z.boolean().default(false),
+  /** Qual das figuras enviadas está em uso. */
+  figure: z.uuid().nullable().default(null),
 });
+export const MAX_TOKEN_IMAGES = 8;
 export type TokenStyle = z.output<typeof tokenStyleSchema>;
 
 /** O que veio do banco ou de um backup: se não servir, vale o padrão. */

@@ -2,9 +2,10 @@
 import { allows, CATALOG, KIND_NAMES, MODS, RANK_NAMES, testPool, type Derived } from '@ordem/rules';
 import type { BuildData, Gear } from '@ordem/shared';
 import { computed, ref } from 'vue';
+import ItemDocument from './ItemDocument.vue';
 import ManualAttacks from './ManualAttacks.vue';
 
-const props = defineProps<{ gear: Gear; derived: Derived; build: BuildData; strict: boolean }>();
+const props = defineProps<{ gear: Gear; derived: Derived; build: BuildData; strict: boolean; master: boolean }>();
 type Item = Gear['inventory'][number];
 const choice = ref('');
 
@@ -109,6 +110,7 @@ function attackPool(a: Derived['attacks'][number]) {
       </div>
     </details>
     <input v-model="item.notes" class="info" placeholder="Observações (ex.: perícia do utensílio, elemento)" aria-label="Observações" maxlength="500" />
+    <ItemDocument v-if="master || item.docId" class="info" :doc-id="item.docId" :master="master" :item-name="item.name" @update="item.docId = $event" />
     <button type="button" class="link" @click="gear.inventory.splice(i, 1)">Remover</button>
   </div>
   <div class="row wrap">

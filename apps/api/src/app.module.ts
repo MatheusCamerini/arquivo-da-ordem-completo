@@ -12,6 +12,8 @@ import { BackupController } from './backup/backup.controller.js';
 import { BackupService } from './backup/backup.service.js';
 import { RestoreController } from './backup/restore.controller.js';
 import { RestoreService } from './backup/restore.service.js';
+import { DocumentsController } from './documents/documents.controller.js';
+import { DocumentsService } from './documents/documents.service.js';
 import { CombatController } from './combat/combat.controller.js';
 import { CombatService } from './combat/combat.service.js';
 import { CharactersController } from './characters/characters.controller.js';
@@ -27,11 +29,12 @@ import { RealtimeGateway } from './realtime/realtime.gateway.js';
 
 @Module({
   imports: [PrismaModule],
-  controllers: [AuthController, BackupController, CombatController, RestoreController, CampaignsController, CharactersController, HealthController, MapsController, RollsController, RulesController],
+  controllers: [AuthController, BackupController, CombatController, DocumentsController, RestoreController, CampaignsController, CharactersController, HealthController, MapsController, RollsController, RulesController],
   providers: [
     AuthService,
     BackupService,
     CombatService,
+    DocumentsService,
     RestoreService,
     SessionService,
     SessionGuard,

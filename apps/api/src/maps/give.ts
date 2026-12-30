@@ -28,13 +28,13 @@ export function giveItem(
     const base = CATALOG.find((x) => x.id === item.catalogId);
     const notes = base ? '' : item.description.slice(0, 500);
     const same = inventory.findIndex((i) => i.name === item.name && (i.catalogId ?? null) === (base?.id ?? null)
-      && !i.mods?.length && (base || i.notes === notes));
+      && !i.mods?.length && i.docId === item.docId && (base || i.notes === notes));
     if (same >= 0) inventory[same] = { ...inventory[same]!, quantity: Math.min(9999, inventory[same]!.quantity + 1) };
     else {
       if (inventory.length >= MAX_INVENTORY) throw new BadRequestException('O inventário desta ficha está cheio');
       inventory.push({
         category: base?.kind ?? 'geral', catalogId: base?.id ?? null, name: item.name, quantity: 1,
-        spaces: base?.spaces ?? 1, rank: base?.rank ?? 0, mods: [], equipped: false, favorite: false, discount: false, notes,
+        spaces: base?.spaces ?? 1, rank: base?.rank ?? 0, mods: [], equipped: false, favorite: false, discount: false, notes, docId: item.docId,
       });
     }
     const data = { ...sheet, gear: { ...sheet.gear, inventory } };

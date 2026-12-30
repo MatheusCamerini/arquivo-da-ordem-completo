@@ -53,6 +53,18 @@ export class MapsController {
     res.set({ 'Content-Type': 'image/webp', 'Cache-Control': 'private, no-store' }).send(data);
   }
 
+  @Get('maps/:mapId/tokens/:tokenId/image')
+  async tokenImage(
+    @Member() member: Membership,
+    @Param('mapId', ParseUUIDPipe) id: string,
+    @Param('tokenId', ParseUUIDPipe) tokenId: string,
+    @Query('f', new ParseUUIDPipe({ optional: true })) imageId: string | undefined,
+    @Res() res: Response,
+  ) {
+    const data = await this.maps.tokenImage(member, id, tokenId, imageId);
+    res.set({ 'Content-Type': 'image/webp', 'Cache-Control': 'private, no-store' }).send(data);
+  }
+
   @Patch('maps/:mapId')
   @MasterOnly()
   @HttpCode(204)

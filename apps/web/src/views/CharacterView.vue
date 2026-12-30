@@ -349,7 +349,7 @@ const threatFields = { attributes: 'Atributos', skills: 'Perícias', resistances
       </template>
 
       <fieldset v-else-if="current === 'gear'" class="plain" :disabled="!can!.gear">
-        <SheetGear :gear="draft.sheet.gear" :derived="derived!" :build="draft.sheet.build" :strict="strict" />
+        <SheetGear :gear="draft.sheet.gear" :derived="derived!" :build="draft.sheet.build" :strict="strict" :master="can!.manage" />
         <TransferItem
           :campaign-id="id" :character-id="characterId" :inventory="draft.sheet.gear.inventory" :dirty="dirty" @changed="refresh()"
         />

@@ -34,6 +34,9 @@ const backupSchema = z.object({
     data: z.record(z.string(), z.unknown()),
     pv: count, pe: count, san: count, pvTemp: count, peTemp: count, sanTemp: count,
     createdAt: date, image: z.object({ url: z.string().max(500).startsWith('https://').nullable() }).nullable(),
+    tokenImages: z.array(z.object({ id, name: z.string().max(40) })).max(8).default([]),
+    /** Formato antigo, de quando só havia uma figura. */
+    tokenImage: z.object({}).nullable().default(null),
   })).max(500),
   mapFolders: z.array(z.object({ id, name: z.string().max(80) })).max(30),
   maps: z.array(z.object({
@@ -57,7 +60,15 @@ const backupSchema = z.object({
     characterId: id, authorId: id, byMaster: z.boolean(), secret: z.boolean(), label: z.string().max(300),
     total: z.number().int(), data: z.record(z.string(), z.unknown()), createdAt: date,
   })).max(1000),
+  documents: z.array(z.object({
+    id, title: z.string().min(1).max(120), body: z.string().max(20000), mime: z.enum(['', 'application/pdf', 'image/webp']), createdAt: date,
+  })).max(200).default([]),
 });
+
+/** Os documentos ganham ids novos; os itens passam a apontar para eles. */
+function relink<T extends { docId?: string }>(item: T, documents: Map<string, string>): T {
+  return item.docId ? { ...item, docId: documents.get(item.docId) } : item;
+}
 
 /** Só aceita o WebP que o próprio site grava, do tamanho esperado. */
 async function webp(data: Buffer, width?: number, height?: number) {
@@ -89,7 +100,7 @@ export class RestoreService {
     const warnings: string[] = [];
     const campaignId = randomUUID();
     const ids = new Map<string, string>();
-    for (const row of [...backup.characters, ...backup.maps, ...backup.mapFolders]) ids.set(row.id, randomUUID());
+    for (const row of [...backup.characters, ...backup.characters.flatMap((c) => c.tokenImages), ...backup.maps, ...backup.mapFolders]) ids.set(row.id, randomUUID());
 
     // Só reaproveita jogadores que já dividem uma campanha com quem está restaurando.
     const known = await this.db.campaignMember.findMany({
@@ -99,7 +110,8 @@ export class RestoreService {
     const players = new Set(known.map((k) => k.userId));
     const wanted = new Set(backup.members.map((x) => x.userId).filter((x) => players.has(x)));
 
-    const characters = backup.characters.map(({ image, data, id: old, ownerId, conditions, sharedWith, ...c }) => {
+    const documentIds = new Map(backup.documents.map((d) => [d.id, randomUUID()]));
+    const characters = backup.characters.map(({ image, tokenImage: _i, tokenImages: _l, tokenStyle, data, id: old, ownerId, conditions, sharedWith, ...c }) => {
       const parsed = importCharacterSchema.shape.sheet.safeParse({ ...emptySheet(), ...data });
       if (!parsed.success) warnings.push(`Ficha "${c.name}": há campos fora do formato; foram mantidos como estavam.`);
       const owner = ownerId && wanted.has(ownerId) ? ownerId : null;
@@ -107,9 +119,10 @@ export class RestoreService {
         const name = backup.members.find((x) => x.userId === ownerId)?.name ?? 'um jogador';
         warnings.push(`Ficha "${c.name}" era de ${name}: escolha o dono depois de convidar.`);
       }
-      const sheet = parsed.success ? parsed.data : { ...emptySheet(), ...data };
+      const sheet = (parsed.success ? parsed.data : { ...emptySheet(), ...data }) as ReturnType<typeof emptySheet>;
+      if (Array.isArray(sheet.gear?.inventory)) sheet.gear = { ...sheet.gear, inventory: sheet.gear.inventory.map((i) => relink(i, documentIds)) };
       return {
-        ...c, id: ids.get(old)!, campaignId, ownerId: owner, conditions, sharedWith: sharedWith.filter((x) => wanted.has(x)),
+        ...c, id: ids.get(old)!, campaignId, ownerId: owner, conditions, tokenStyle: { ...tokenStyle, figure: (tokenStyle.figure && ids.get(tokenStyle.figure)) || null }, sharedWith: sharedWith.filter((x) => wanted.has(x)),
         data: sheet as unknown as Prisma.InputJsonValue,
       };
     });
@@ -141,6 +154,28 @@ export class RestoreService {
       }
     }
 
+    const figures: { id?: string; characterId: string; name?: string; data: Uint8Array<ArrayBuffer>; createdAt?: Date }[] = [];
+    for (const c of backup.characters) {
+      const characterId = ids.get(c.id)!;
+      for (const [order, i] of c.tokenImages.entries()) {
+        const data = files.get(fileName('imagens/tokens', `${c.name} - ${i.name}`, 'webp'));
+        if (data) figures.push({ id: ids.get(i.id)!, characterId, name: i.name, data: await webp(data), createdAt: new Date(c.createdAt.getTime() + order) });
+      }
+      if (c.tokenImage && !c.tokenImages.length) {
+        const data = files.get(fileName('imagens/tokens', c.name, 'webp'));
+        if (data) figures.push({ characterId, data: await webp(data) });
+      }
+    }
+    const documents: Prisma.CampaignDocumentCreateManyInput[] = [];
+    for (const { id: old, mime, ...d } of backup.documents) {
+      const raw = mime ? files.get(fileName('documentos', d.title, mime === 'application/pdf' ? 'pdf' : 'webp')) : undefined;
+      let data: Uint8Array<ArrayBuffer> | null = null;
+      if (raw && mime === 'application/pdf' && raw.subarray(0, 5).toString('latin1') === '%PDF-') data = new Uint8Array(raw);
+      else if (raw && mime === 'image/webp' && (await sharp(raw).metadata()).format === 'webp') data = new Uint8Array(raw);
+      if (mime && !data) warnings.push(`Documento "${d.title}": o arquivo anexado ficou de fora.`);
+      documents.push({ ...d, id: documentIds.get(old)!, campaignId, mime: data ? mime : '', data });
+    }
+
     const maps = backup.maps.filter((g) => mapImages.has(g.id));
     const mapIds = new Set(maps.map((g) => g.id));
     const folderIds = new Set(backup.mapFolders.map((f) => f.id));
@@ -158,6 +193,8 @@ export class RestoreService {
       });
       await tx.character.createMany({ data: characters });
       for (const p of portraits) await tx.characterImage.create({ data: p });
+      for (const f of figures) await tx.characterTokenImage.create({ data: f });
+      await tx.campaignDocument.createMany({ data: documents });
       await tx.mapFolder.createMany({ data: backup.mapFolders.map((f) => ({ id: ids.get(f.id)!, campaignId, name: f.name })) });
       for (const { id: old, folderId, fog, variantId, variants, onlyFor, markers: _m, tokens: _t, ...map } of maps) {
         const allowed = onlyFor.filter((x) => wanted.has(x));
@@ -188,6 +225,7 @@ export class RestoreService {
         await tx.mapMarker.createMany({
           data: map.markers.map((k) => ({
             ...k, mapId,
+            items: k.items.map((i) => relink(i, documentIds)),
             npcs: k.npcs.flatMap((n) => (characterIds.has(n.characterId) ? [{ ...n, characterId: ids.get(n.characterId)! }] : [])),
             portalMapId: k.portalMapId && mapIds.has(k.portalMapId) ? ids.get(k.portalMapId)! : null,
           })),

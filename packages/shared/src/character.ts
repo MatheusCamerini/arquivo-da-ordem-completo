@@ -58,6 +58,8 @@ export const gearSchema = z.object({
     equipped: z.boolean().default(false),
     favorite: z.boolean().default(false),
     discount: z.boolean().default(false),
+    /** Documento anexado; o jogador lê enquanto o item estiver com ele. */
+    docId: z.uuid().optional(),
   })).max(100),
 });
 export const notesSchema = z.array(z.object({

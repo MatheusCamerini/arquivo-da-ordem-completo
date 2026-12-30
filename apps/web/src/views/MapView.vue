@@ -3,7 +3,9 @@ import { CATALOG, describeItem, KIND_NAMES } from '@ordem/rules';
 import { type CampaignDto, ServerEvents, type CharacterSummaryDto, type MapDto, type MapListDto, type MarkerDto, type MarkerItem, type MarkerStatusValue, type TokenStyle } from '@ordem/shared';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import ItemDocument from '../components/ItemDocument.vue';
 import MapTokens from '../components/MapTokens.vue';
+import TokenMenu from '../components/TokenMenu.vue';
 import TokenStyler from '../components/TokenStyler.vue';
 import PlayerPicker from '../components/PlayerPicker.vue';
 import CombatPanel from '../components/CombatPanel.vue';
@@ -189,7 +191,7 @@ const given = ref('');
 /** Só dá para entregar o que já está salvo no ponto. */
 const isSaved = (item: MarkerItem, i: number) => {
   const s = marker.value?.items?.[i];
-  return !!s && s.name === item.name && s.description === item.description && (s.catalogId ?? null) === item.catalogId;
+  return !!s && s.name === item.name && s.description === item.description && (s.catalogId ?? null) === item.catalogId && s.docId === item.docId;
 };
 const give = (i: number) =>
   run(async () => {
@@ -237,9 +239,11 @@ const tokenHidden = (hidden: boolean) =>
     await api('PATCH', `${url}/tokens/${tokenId.value}`, { hidden });
     await refresh();
   });
-const styleToken = (style: TokenStyle) =>
+const menu = ref<{ id: string; x: number; y: number } | null>(null);
+const menuToken = computed(() => map.value?.tokens.find((t) => t.id === menu.value?.id));
+const styleToken = (style: TokenStyle, target = token.value!) =>
   run(async () => {
-    await api('PUT', `/campaigns/${props.id}/characters/${token.value!.characterId}/token-style`, style);
+    await api('PUT', `/campaigns/${props.id}/characters/${target.characterId}/token-style`, style);
     await refresh();
   });
 const removeToken = () =>
@@ -270,7 +274,7 @@ function select(m: MarkerDto) {
   draft.value = master.value
     ? structuredClone({
         title: m.title, publicText: m.publicText ?? '', secretText: m.secretText ?? '', status: m.status,
-        items: (m.items ?? []).map((i) => ({ name: i.name, description: i.description, released: !!i.released, catalogId: i.catalogId ?? null })),
+        items: (m.items ?? []).map((i) => ({ name: i.name, description: i.description, released: !!i.released, catalogId: i.catalogId ?? null, docId: i.docId })),
         npcs: (m.npcs ?? []).map((n) => ({ characterId: n.characterId!, released: !!n.released })),
         portalMapId: m.portal?.mapId ?? null,
       })
@@ -439,9 +443,13 @@ const radius = computed(() => Math.max(map.value!.width, map.value!.height) / 70
               <circle class="core" :r="radius / 3" />
             </g>
           </svg>
+          <TokenMenu
+            v-if="menu && menuToken" :token="menuToken" :busy="busy" :x="menu.x" :y="menu.y"
+            @change="styleToken($event, menuToken)" @refresh="refresh" @close="menu = null"
+          />
           <MapTokens
             :tokens="map.tokens" :width="map.width" :height="map.height" :step="map.cellSize"
-            :active="mode === 'ver'" :names="showNames" :selected="tokenId" @select="selectToken" @move="moveToken"
+            :active="mode === 'ver'" :names="showNames" :selected="tokenId" @select="selectToken" @move="moveToken" @menu="(id, x, y) => (menu = { id, x, y })"
           />
         </div>
       </div>
@@ -459,7 +467,7 @@ const radius = computed(() => Math.max(map.value!.width, map.value!.height) / 70
             <p v-if="covered(token)" class="notice">Este token está sob a névoa: só o dono o vê.</p>
             <label class="check"><input type="checkbox" :checked="!token.hidden" :disabled="busy" @change="tokenHidden(!token.hidden)" />Jogadores veem este token</label>
           </template>
-          <TokenStyler v-if="token.editable" :token="token" :busy="busy" @change="styleToken" />
+          <TokenStyler v-if="token.editable" :token="token" :busy="busy" @change="styleToken" @refresh="refresh" />
           <div class="row wrap">
             <button class="ghost" @click="tokenId = ''">Fechar</button>
             <button v-if="master" class="link" @click="removeToken">Tirar do mapa</button>
@@ -524,6 +532,7 @@ const radius = computed(() => Math.max(map.value!.width, map.value!.height) / 70
               <input v-model="item.name" required placeholder="Nome do item" aria-label="Nome do item" maxlength="80" />
               <textarea v-model="item.description" rows="2" placeholder="Descrição" aria-label="Descrição do item"></textarea>
               <label class="check"><input v-model="item.released" type="checkbox" />Liberado</label>
+              <ItemDocument :doc-id="item.docId" master :item-name="item.name" @update="item.docId = $event" />
               <button v-if="receiver && isSaved(item, i)" type="button" class="ghost" :disabled="busy" @click="give(i)">Entregar</button>
               <small v-else-if="receiver" class="muted">Salve o marcador para entregar este item.</small>
               <button type="button" class="link" @click="draft.items.splice(i, 1)">Remover</button>
@@ -561,7 +570,9 @@ const radius = computed(() => Math.max(map.value!.width, map.value!.height) / 70
           </div>
           <ul v-if="marker.items?.length" class="list">
             <li v-for="(item, i) in marker.items" :key="i">
-              <span><strong>{{ item.name }}</strong><br /><span class="muted pre">{{ item.description }}</span></span>
+              <span><strong>{{ item.name }}</strong><br /><span class="muted pre">{{ item.description }}</span>
+                <ItemDocument v-if="item.docId" :doc-id="item.docId" :master="false" :item-name="item.name" />
+              </span>
             </li>
           </ul>
           <button class="ghost" @click="close">Fechar</button>

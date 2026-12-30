@@ -27,6 +27,7 @@ export const markerItemSchema = z.object({
   name, description: text, released: z.boolean(),
   /** Item do catálogo do sistema; `null` = item escrito pelo mestre. */
   catalogId: z.string().max(60).nullable().default(null),
+  docId: z.uuid().optional(),
 });
 export type MarkerItem = z.infer<typeof markerItemSchema>;
 /** NPC ou ameaça colocado num ponto; "released" mostra o nome aos jogadores. */
@@ -63,7 +64,7 @@ export interface MarkerDto {
   /** Só o mestre recebe. */
   secretText?: string;
   /** Jogadores recebem apenas os itens liberados de marcadores descobertos. */
-  items?: { name: string; description: string; released?: boolean; catalogId?: string | null }[];
+  items?: { name: string; description: string; released?: boolean; catalogId?: string | null; docId?: string }[];
 }
 export interface MapSummaryDto {
   id: string; name: string; width: number; height: number; version: number;
@@ -96,6 +97,10 @@ export interface TokenDto {
   characterId?: string; portrait?: string; conditions?: string[];
   movable: boolean;
   style: TokenStyle;
+  /** Figura própria (PNG), quando a ficha tem uma. */
+  figure?: string;
+  /** Todas as versões. Só para quem pode mudar o token. */
+  figures?: { id: string; name: string; url: string }[];
   /** Mestre ou dono da ficha: pode mudar a aparência. */
   editable: boolean;
   /** Só o mestre recebe. */

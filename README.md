@@ -145,9 +145,25 @@ jogadores.
 
 No mapa, clique no token e abra **Aparência do token**: moldura (corda, ferro, selo de cera, Sangue, Morte, Conhecimento, Energia ou Medo), cor, desenho (imagem da ficha, iniciais ou um símbolo),
 tamanho e, para imagens de corpo inteiro, mostrar a parte de cima. Vale para a ficha em todos os mapas. O mestre muda
-qualquer token; o jogador, só o do próprio personagem. **Mostrar o nome embaixo deste token** tira a faixa de um token só, para todos; **Ver nomes**, no alto do mapa, tira
+qualquer token; o jogador, só o do próprio personagem. Por padrão o token é pequeno e sem nome (o nome aparece ao passar o mouse ou clicar).
+**Mostrar o nome embaixo deste token** liga a faixa de um token só, para todos; **Ver nomes**, no alto do mapa, tira
 as de todos apenas neste navegador.
 Banco: migração `0011_token_style` (uma coluna nova em `Character`), aplicada sozinha pelo `npm start`.
+
+## Documentos nos itens e figura solta no token
+
+No item (no marcador do mapa ou no inventário), o mestre usa **Anexar documento**: título, texto e, se quiser, um PDF ou
+imagem de até 5 MB. Salve o marcador ou a ficha depois. O documento acompanha o item quando ele é entregue ou passado a
+outra ficha. O jogador lê se o item estiver no inventário do personagem dele ou liberado num ponto descoberto.
+
+No token, **Figura solta** aceita um PNG ou WebP sem fundo: aparece sem moldura nem recorte. Quem vê o token vê a figura.
+
+Cada ficha guarda até 8 imagens (normal, ferida, transformada…), com o nome do arquivo. **Botão direito no token** muda o tamanho (do mínimo ao gigante), gira de 45 em 45 graus, espelha, troca
+a imagem ou volta à moldura (no Android, toque longo; no iPhone, use o painel). Os outros jogadores só recebem a que
+está em uso. Banco: migração `0013_token_image_versions`.
+
+Banco: migração `0012_documents_token_image` (tabelas `CampaignDocument` e `CharacterTokenImage`, com RLS), aplicada pelo
+`npm start`. Os arquivos ficam no banco e contam no limite do plano gratuito.
 
 ## Testes
 

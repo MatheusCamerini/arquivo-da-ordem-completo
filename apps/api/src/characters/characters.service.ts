@@ -1,4 +1,4 @@
-import type { TokenStyle } from '@ordem/shared';
+import { MAX_TOKEN_IMAGES, readTokenStyle, type TokenStyle } from '@ordem/shared';
 import sharp from 'sharp';
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { compute, worsened, type Derived } from '@ordem/rules';
@@ -179,6 +179,8 @@ export class CharactersService {
       sheet.build.adjust = empty.build.adjust;
       for (const skill of Object.values(sheet.build.skills)) skill.bonus = 0;
       sheet.statblock = empty.statblock;
+      // O arquivo do jogador não pode dar acesso a documentos.
+      for (const item of sheet.gear.inventory) delete item.docId;
       enforceRules(empty, sheet, false, false);
     }
     const max = maxima(file.kind, sheet);
@@ -288,6 +290,11 @@ export class CharactersService {
         statblock: statblock ?? before.statblock,
       };
       const finishing = c.inCreation && inCreation === false;
+      // Jogador move e reorganiza itens, mas não escolhe que documento eles abrem.
+      if (!can.manage && gear) {
+        const had = new Set(before.gear.inventory.map((i) => i.docId));
+        if (gear.inventory.some((i) => i.docId && !had.has(i.docId))) throw new ForbiddenException('Só o mestre anexa documentos');
+      }
       if (c.kind !== 'THREAT' && (build || gear || finishing)) enforceRules(before, sheet, can.manage, finishing);
       const oldMax = maxima(c.kind, before);
       const newMax = maxima(c.kind, sheet);
@@ -352,13 +359,63 @@ export class CharactersService {
 
   /** Aparência do token: o mestre muda qualquer uma; o jogador, só a do próprio personagem. */
   async tokenStyle(m: Membership, id: string, style: TokenStyle) {
-    const current = this.assertVisible(await this.db.character.findUnique({ where: { id } }), m);
-    if (m.role !== 'MASTER' && !(current.kind === 'PC' && current.ownerId === m.userId)) {
-      throw new ForbiddenException('Você só pode mudar o token do seu personagem');
+    await this.assertCanStyle(m, id);
+    if (style.figure && !(await this.db.characterTokenImage.count({ where: { id: style.figure, characterId: id } }))) {
+      throw new BadRequestException('Essa figura não é desta ficha');
     }
     await this.db.character.update({ where: { id }, data: { tokenStyle: style } });
-    const maps = await this.db.mapToken.findMany({ where: { characterId: id }, select: { mapId: true, hidden: true, map: { select: { visible: true } } } });
-    for (const t of maps) this.realtime.mapChanged(m.campaignId, t.mapId, t.map.visible && !t.hidden);
+    await this.tokensChanged(m.campaignId, id);
+  }
+
+  /** Mesma regra da aparência: o mestre em qualquer ficha; o jogador só no próprio personagem. */
+  async assertCanStyle(m: Membership, id: string) {
+    const c = this.assertVisible(await this.db.character.findUnique({ where: { id } }), m);
+    if (m.role !== 'MASTER' && !(c.kind === 'PC' && c.ownerId === m.userId)) {
+      throw new ForbiddenException('Você só pode mudar o token do seu personagem');
+    }
+    return c;
+  }
+
+  private async tokensChanged(campaignId: string, characterId: string) {
+    const maps = await this.db.mapToken.findMany({ where: { characterId }, select: { mapId: true, hidden: true, map: { select: { visible: true } } } });
+    for (const t of maps) this.realtime.mapChanged(campaignId, t.mapId, t.map.visible && !t.hidden);
+  }
+
+  /** PNG ou WebP, mantendo a transparência; as sobras transparentes são aparadas. */
+  async tokenImage(m: Membership, id: string, name: string, file: Buffer) {
+    const c = await this.assertCanStyle(m, id);
+    if ((await this.db.characterTokenImage.count({ where: { characterId: id } })) >= MAX_TOKEN_IMAGES) {
+      throw new BadRequestException(`Limite de ${MAX_TOKEN_IMAGES} figuras por ficha. Apague uma para enviar outra.`);
+    }
+    let data: Buffer;
+    try {
+      const input = sharp(file, { limitInputPixels: 40_000_000 });
+      const { format, hasAlpha } = await input.metadata();
+      if (!format || !['png', 'webp'].includes(format)) throw new Error('formato');
+      let image = await input.rotate().toBuffer();
+      if (hasAlpha) image = await sharp(image).trim({ background: { r: 0, g: 0, b: 0, alpha: 0 }, threshold: 1 }).toBuffer().catch(() => image);
+      data = await sharp(image).resize({ width: 600, height: 600, fit: 'inside', withoutEnlargement: true }).webp({ quality: 88 }).toBuffer();
+    } catch {
+      throw new BadRequestException('Envie uma imagem PNG ou WebP válida');
+    }
+    const bytes = new Uint8Array(data);
+    const row = await this.db.characterTokenImage.create({ data: { characterId: id, name, data: bytes }, select: { id: true } });
+    const style = { ...readTokenStyle(c.tokenStyle), art: 'figura' as const, figure: row.id };
+    await this.db.character.update({ where: { id }, data: { tokenStyle: style } });
+    await this.tokensChanged(m.campaignId, id);
+  }
+
+  async removeTokenImage(m: Membership, id: string, imageId: string) {
+    const c = await this.assertCanStyle(m, id);
+    const { count } = await this.db.characterTokenImage.deleteMany({ where: { id: imageId, characterId: id } });
+    if (!count) throw new NotFoundException('Figura não encontrada');
+    const style = readTokenStyle(c.tokenStyle);
+    if (style.figure === imageId) {
+      // A que estava em uso saiu: volta à moldura, sem mostrar outra versão sem querer.
+      const art = style.art === 'figura' ? ('retrato' as const) : style.art;
+      await this.db.character.update({ where: { id }, data: { tokenStyle: { ...style, art, figure: null } } });
+    }
+    await this.tokensChanged(m.campaignId, id);
   }
 
   /** Para quem dá para passar itens: só nome, sem abrir a ficha de ninguém. */
@@ -409,7 +466,7 @@ export class CharactersService {
       const mine = source.gear.inventory.flatMap((x, i) => (i !== input.index ? [x] : left ? [{ ...x, quantity: left }] : []));
       const theirs = [...target.gear.inventory];
       const same = theirs.findIndex((x) => !x.equipped && x.name === give.name && (x.catalogId ?? null) === (give.catalogId ?? null)
-        && x.notes === give.notes && x.rank === give.rank && (x.mods ?? []).join() === (give.mods ?? []).join());
+        && x.notes === give.notes && x.docId === give.docId && x.rank === give.rank && (x.mods ?? []).join() === (give.mods ?? []).join());
       if (same >= 0) theirs[same] = { ...theirs[same]!, quantity: Math.min(9999, theirs[same]!.quantity + give.quantity) };
       else if (theirs.length >= 100) throw new BadRequestException('O inventário de destino está cheio');
       else theirs.push(give);
