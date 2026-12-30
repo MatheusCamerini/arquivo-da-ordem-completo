@@ -145,7 +145,8 @@ jogadores.
 
 No mapa, clique no token e abra **Aparência do token**: moldura (corda, ferro, selo de cera, Sangue, Morte, Conhecimento, Energia ou Medo), cor, desenho (imagem da ficha, iniciais ou um símbolo),
 tamanho e, para imagens de corpo inteiro, mostrar a parte de cima. Vale para a ficha em todos os mapas. O mestre muda
-qualquer token; o jogador, só o do próprio personagem. **Ver nomes** liga e desliga os nomes sob os tokens neste navegador.
+qualquer token; o jogador, só o do próprio personagem. **Mostrar o nome embaixo deste token** tira a faixa de um token só, para todos; **Ver nomes**, no alto do mapa, tira
+as de todos apenas neste navegador.
 Banco: migração `0011_token_style` (uma coluna nova em `Character`), aplicada sozinha pelo `npm start`.
 
 ## Testes

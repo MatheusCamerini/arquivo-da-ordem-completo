@@ -51,6 +51,7 @@ const artNames = { retrato: 'Imagem da ficha', inicial: 'Iniciais', caveira: 'Ca
     <label v-if="token.portrait && !glyphs[token.style.art] && token.style.art === 'retrato'" class="check">
       <input type="checkbox" :checked="token.style.focus === 'topo'" :disabled="busy" @change="set({ focus: token.style.focus === 'topo' ? 'centro' : 'topo' })" />Mostrar a parte de cima da imagem (rosto)
     </label>
+    <label class="check"><input type="checkbox" :checked="token.style.label" :disabled="busy" @change="set({ label: !token.style.label })" />Mostrar o nome embaixo deste token</label>
     <p class="muted">Vale para esta ficha em todos os mapas.</p>
   </details>
 </template>

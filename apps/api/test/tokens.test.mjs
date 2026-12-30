@@ -81,7 +81,7 @@ describe('portais e tokens', { skip: !url && 'TEST_DATABASE_URL não definida' }
 
   test('aparência: mestre muda qualquer uma, jogador só a do próprio personagem', async () => {
     const style = (user, id, body) => send(user, 'PUT', `${base}/characters/${id}/token-style`, body);
-    const look = { color: 'roxo', frame: 'selo', size: 'grande', art: 'caveira', focus: 'topo' };
+    const look = { color: 'roxo', frame: 'selo', size: 'grande', art: 'caveira', focus: 'topo', label: false };
     assert.equal((await style(player, pc, look)).status, 204);
     const mine = (await view(player)).tokens.find((t) => t.name === 'Ana');
     assert.deepEqual([mine.style, mine.editable], [look, true]);

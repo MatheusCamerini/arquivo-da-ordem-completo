@@ -15,6 +15,8 @@ export const tokenStyleSchema = z.strictObject({
   size: z.enum(tokenSizes).default('medio'),
   art: z.enum(tokenArts).default('retrato'),
   focus: z.enum(tokenFocus).default('centro'),
+  /** Faixa com o nome embaixo do token. */
+  label: z.boolean().default(true),
 });
 export type TokenStyle = z.output<typeof tokenStyleSchema>;
 

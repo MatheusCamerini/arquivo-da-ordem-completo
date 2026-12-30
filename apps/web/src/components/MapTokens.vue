@@ -56,7 +56,7 @@ function key(event: KeyboardEvent, t: TokenDto) {
     >
       <TokenFace :name="t.name" :npc="t.npc" :portrait="t.portrait" :look="t.style" />
       <span v-if="t.conditions?.length" class="token-badge" :title="t.conditions.join(', ')">{{ t.conditions.length }}</span>
-      <span v-if="names" class="token-name">{{ t.name }}</span>
+      <span v-if="names && t.style.label" class="token-name">{{ t.name }}</span>
     </button>
   </div>
 </template>
