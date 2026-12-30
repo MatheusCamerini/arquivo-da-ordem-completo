@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { TokenDto, tokenSchema, updateTokenSchema } from '@ordem/shared';
 import type { z } from 'zod';
+import { sees } from '../common/audience.js';
 import { portraitOf, portraitSelect } from '../characters/portrait.js';
 import type { Membership } from '../campaigns/campaign.guard.js';
 import type { PrismaService } from '../common/prisma.service.js';
@@ -10,7 +11,7 @@ import { isRevealed } from './fog.js';
 const MAX_TOKENS = 60;
 const include = {
   character: {
-    select: { id: true, campaignId: true, name: true, kind: true, ownerId: true, revealed: true, conditions: true, image: portraitSelect },
+    select: { id: true, campaignId: true, name: true, kind: true, ownerId: true, revealed: true, sharedWith: true, conditions: true, image: portraitSelect },
   },
 } as const;
 
@@ -31,7 +32,7 @@ export async function listTokens(db: PrismaService, m: Membership, map: GameMap)
     const c = t.character;
     const own = c.kind === 'PC' && c.ownerId === m.userId;
     if (!master && (t.hidden || (!own && !isRevealed(map.fog, map, t.x, t.y)))) return [];
-    const open = master || own || c.revealed;
+    const open = master || own || sees(c, m.userId);
     return [{
       id: t.id, name: c.name, x: t.x, y: t.y, npc: c.kind !== 'PC',
       movable: master || (own && free),

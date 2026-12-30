@@ -43,14 +43,8 @@ input:disabled, select:disabled, textarea:disabled { opacity: .65; }
 input[type='file'] { padding: .5rem; font-size: .85rem; color: var(--muted); border-style: dashed; cursor: pointer; }
 input[type='file']:hover:not(:disabled) { border-color: var(--accent); }
 input[type='file']::file-selector-button { font: inherit; font-weight: 600; cursor: pointer; margin-right: .8rem; padding: .4rem 1.1rem; border: 0; border-radius: 999px; background: var(--accent); color: #04221f; }
-.folder > .row { justify-content: space-between; align-items: center; }
-button.folder-head { background: none; border: 0; padding: .5rem 0; color: var(--accent); }
-.folder > .row > select { width: auto; max-width: 16rem; }
 button.danger.inline { margin-top: 0; }
-.folder > .row > .folder-head { margin-right: auto; }
-.folder .list { margin-bottom: .5rem; }
 .list li input[type='checkbox'] { flex-shrink: 0; }
-.folder li > input + a { flex: 1; }
 
 button { font: inherit; font-weight: 600; cursor: pointer; padding: .55rem 1.15rem; border-radius: 999px; border: 1px solid var(--accent); background: var(--accent); color: #04221f; }
 button:hover:not(:disabled) { filter: brightness(1.1); }
@@ -259,3 +253,35 @@ progress { width: 100%; max-width: 420px; accent-color: currentColor; }
 .combat .total input { width: 6rem; }
 .combat .picks { display: flex; flex-wrap: wrap; gap: .25rem 1rem; max-height: 14rem; overflow: auto; margin: .75rem 0; }
 .conditions, .transfer { margin: 1rem 0; }
+
+/* lista de fichas */
+.folder { margin-bottom: .6rem; }
+.folder.nested { border-left: 2px solid var(--line); padding-left: .75rem; }
+.folder-bar { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; border-bottom: 1px solid var(--line); }
+.folder-bar > select { width: auto; max-width: 16rem; margin-bottom: .35rem; }
+button.folder-head { display: flex; flex: 1; align-items: center; gap: .6rem; background: none; border: 0; border-radius: 8px; padding: .6rem .2rem; color: var(--text); text-align: left; min-width: 12rem; }
+.folder-icon { width: 1.25rem; height: 1.25rem; flex-shrink: 0; fill: var(--accent); }
+.folder-name { font-family: var(--title); font-size: 1.3rem; }
+.count { font-size: .75rem; padding: .05rem .55rem; border-radius: 999px; background: #6fe0cc1f; color: var(--accent); }
+.chevron { margin-left: auto; color: var(--muted); }
+.cards { list-style: none; margin: .65rem 0 .4rem; padding: 0; display: grid; gap: .6rem; grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr)); }
+.card { position: relative; display: flex; justify-content: flex-start; gap: .75rem; align-items: center; min-width: 0; padding: .7rem .8rem; background: var(--field); border: 1px solid var(--line); border-radius: 14px; }
+.card:hover, .card:focus-within, .card.marked { border-color: var(--accent); }
+.card.marked { background: #0d3236; }
+.card input[type='checkbox'] { position: relative; z-index: 1; flex-shrink: 0; }
+.face { width: 3rem; height: 3rem; flex-shrink: 0; border-radius: 50%; object-fit: cover; display: grid; place-items: center; background: #123f46; color: var(--accent); font-family: var(--title); font-size: 1.5rem; font-weight: 700; }
+.card.npc span.face { background: #3a3320; color: var(--warn); }
+.card.threat span.face { background: #43222a; color: var(--danger); }
+.info { flex: 1; display: flex; flex-direction: column; gap: .15rem; min-width: 0; font-size: .82rem; }
+.card a.who { font-size: 1rem; font-weight: 600; color: var(--text); text-decoration: none; overflow-wrap: anywhere; }
+/* o cartão inteiro abre a ficha */
+.card a.who::after { content: ''; position: absolute; inset: 0; border-radius: 14px; }
+.vitals { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .15rem; }
+.vitals span { padding: .05rem .45rem; border-radius: 6px; border: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.vitals .pv { color: var(--danger); }
+.vitals .pe { color: var(--warn); }
+.vitals .san { color: #8cc9ff; }
+.new-sheet { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.picker { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; font-size: .88rem; }
+.picker button.chip { padding: .25rem .75rem; font-size: .85rem; background: transparent; color: var(--text); border-color: var(--line); }
+.picker button.chip[aria-pressed='true'] { background: var(--accent); color: #04221f; border-color: var(--accent); }

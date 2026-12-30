@@ -12,6 +12,7 @@ import SheetAbilities from '../components/SheetAbilities.vue';
 import SheetBuild from '../components/SheetBuild.vue';
 import SheetGear from '../components/SheetGear.vue';
 import Conditions from '../components/Conditions.vue';
+import PlayerPicker from '../components/PlayerPicker.vue';
 import TransferItem from '../components/TransferItem.vue';
 import SheetSkills from '../components/SheetSkills.vue';
 import Vitals from '../components/Vitals.vue';
@@ -43,10 +44,10 @@ const tab = ref('');
 let baseVersion = 0;
 let latest = 0;
 
-interface Draft { name: string; sheet: SheetData; revealed: boolean; publicInfo: string; ownerId: string | null }
+interface Draft { name: string; sheet: SheetData; revealed: boolean; sharedWith: string[]; publicInfo: string; ownerId: string | null }
 const draftOf = (c: CharacterDto): Draft => {
   const draft = structuredClone({
-    name: c.name, sheet: c.sheet!, revealed: c.revealed ?? false,
+    name: c.name, sheet: c.sheet!, revealed: c.revealed ?? false, sharedWith: c.sharedWith ?? [],
     publicInfo: c.publicInfo ?? '', ownerId: c.ownerId ?? null,
   });
   // Fichas antigas ainda não têm este campo.
@@ -163,7 +164,7 @@ const save = () =>
     const d = draft.value!;
     const before = clean!;
     const body: Record<string, unknown> = { version: baseVersion };
-    for (const k of ['name', 'revealed', 'publicInfo', 'ownerId'] as const) if (!same(d[k], before[k])) body[k] = d[k];
+    for (const k of ['name', 'revealed', 'sharedWith', 'publicInfo', 'ownerId'] as const) if (!same(d[k], before[k])) body[k] = d[k];
     const sheet = numbers(d.sheet);
     for (const k of Object.keys(sheet) as (keyof SheetData)[]) if (!same(sheet[k], before.sheet[k])) body[k] = sheet[k];
     const data = await api<CharacterDto>('PATCH', url, body);
@@ -389,7 +390,8 @@ const threatFields = { attributes: 'Atributos', skills: 'Perícias', resistances
             </select>
           </label>
         </div>
-        <label class="check"><input v-model="draft.revealed" type="checkbox" />Mostrar aos jogadores (somente o nome e o texto abaixo)</label>
+        <label class="check"><input v-model="draft.revealed" type="checkbox" />Mostrar a todos os jogadores (somente o nome e o texto abaixo)</label>
+        <PlayerPicker v-if="!draft.revealed && players.length" v-model="draft.sharedWith" :players="players" label="Ou mostrar só para:" />
         <label>Informação liberada<textarea v-model="draft.publicInfo" rows="3" maxlength="5000"></textarea></label>
         <button v-if="kind === 'PC' && !server.inCreation" type="button" class="ghost" :disabled="dirty || busy" @click="reopen">Reabrir criação para o jogador</button>
       </fieldset>

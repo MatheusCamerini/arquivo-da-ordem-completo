@@ -1,3 +1,4 @@
+import { sees } from '../common/audience.js';
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { ATTRIBUTES, compute, parseAttackTest, parseCritical, parseDamage, parseDice, rollTerms, rollTest, SKILLS, type DiceTerm, type RolledTerm } from '@ordem/rules';
 import { emptySheet, type RollDie, type RollDto, type rollSchema, type SheetData } from '@ordem/shared';
@@ -143,7 +144,7 @@ export class RollsService {
     const mine = roll.character.kind === 'PC' && roll.character.ownerId === m.userId;
     const full = m.role === 'MASTER' || mine || roll.authorId === m.userId;
     // Rolagem do mestre com ficha escondida não entrega o nome do NPC.
-    const hidden = !full && roll.byMaster && !roll.character.revealed;
+    const hidden = !full && roll.byMaster && !sees(roll.character, m.userId);
     const data = roll.data as unknown as Pick<Result, 'dice' | 'detail' | 'mark'>;
     const author = names.get(roll.authorId);
     return {
@@ -184,7 +185,7 @@ export class RollsService {
     const owner = c?.kind === 'PC' && c.ownerId === m.userId;
     const isMaster = m.role === 'MASTER';
     // Ficha que a pessoa não vê responde 404, como nas outras rotas.
-    if (!c || c.campaignId !== m.campaignId || !(isMaster || owner || c.revealed)) {
+    if (!c || c.campaignId !== m.campaignId || !(isMaster || owner || sees(c, m.userId))) {
       throw new NotFoundException('Ficha não encontrada');
     }
     if (!isMaster && !owner) throw new ForbiddenException('Você só rola dados da própria ficha');

@@ -6,6 +6,7 @@ import type {
 import sharp from 'sharp';
 import type { z } from 'zod';
 import type { Membership } from '../campaigns/campaign.guard.js';
+import { mapOpen, openMaps, sees } from '../common/audience.js';
 import { portraitOf, portraitSelect } from '../characters/portrait.js';
 import { PrismaService } from '../common/prisma.service.js';
 import type { GameMap, MapMarker, Prisma } from '../generated/client.js';
@@ -46,7 +47,7 @@ export class MapsService {
   /** Mapa de outra campanha, ou oculto para o jogador, é 404. */
   private async find(m: Membership, id: string, db: Prisma.TransactionClient = this.db): Promise<GameMap> {
     const map = await db.gameMap.findUnique({ where: { id } });
-    if (!map || map.campaignId !== m.campaignId || (m.role !== 'MASTER' && !map.visible)) {
+    if (!map || map.campaignId !== m.campaignId || (m.role !== 'MASTER' && !mapOpen(map, m.userId))) {
       throw new NotFoundException('Mapa não encontrado');
     }
     return map;
@@ -55,7 +56,7 @@ export class MapsService {
   private summary(map: GameMap, m: Membership): MapSummaryDto {
     const { id, name, width, height, version } = map;
     const base = { id, name, width, height, version };
-    return m.role === 'MASTER' ? { ...base, visible: map.visible, folderId: map.folderId } : base;
+    return m.role === 'MASTER' ? { ...base, visible: map.visible, onlyFor: map.onlyFor, folderId: map.folderId } : base;
   }
 
   /** Fichas citadas nos marcadores, sempre limitadas à campanha. */
@@ -63,7 +64,7 @@ export class MapsService {
     const ids = [...new Set(rows.flatMap((r) => (r.npcs as unknown as NpcLink[]).map((n) => n.characterId)))];
     const found = await this.db.character.findMany({
       where: { campaignId: m.campaignId, id: { in: ids } },
-      select: { id: true, campaignId: true, name: true, revealed: true, publicInfo: true, image: portraitSelect },
+      select: { id: true, campaignId: true, name: true, revealed: true, sharedWith: true, publicInfo: true, image: portraitSelect },
     });
     return new Map(found.map((c) => [c.id, c]));
   }
@@ -79,7 +80,7 @@ export class MapsService {
       const open = { characterId, portrait: portraitOf(c), publicInfo: c.publicInfo };
       if (m.role === 'MASTER') return [{ name: c.name, ...open, released, revealed: c.revealed }];
       if (!released) return [];
-      return [{ name: c.name, ...(c.revealed ? open : {}) }];
+      return [{ name: c.name, ...(sees(c, m.userId) ? open : {}) }];
     });
   }
 
@@ -87,7 +88,7 @@ export class MapsService {
   private async portalsOf(m: Membership, rows: MapMarker[]) {
     const ids = rows.flatMap((r) => r.portalMapId ?? []);
     const found = await this.db.gameMap.findMany({
-      where: { campaignId: m.campaignId, id: { in: ids }, ...(m.role === 'MASTER' ? {} : { visible: true }) },
+      where: { campaignId: m.campaignId, id: { in: ids }, ...(m.role === 'MASTER' ? {} : openMaps(m.userId)) },
       select: { id: true, name: true, visible: true },
     });
     return new Map(found.map((g) => [g.id, { mapId: g.id, name: g.name, ...(m.role === 'MASTER' ? { visible: g.visible } : {}) }]));
@@ -112,7 +113,7 @@ export class MapsService {
   async list(m: Membership): Promise<MapListDto> {
     const master = m.role === 'MASTER';
     const maps = await this.db.gameMap.findMany({
-      where: { campaignId: m.campaignId, ...(master ? {} : { visible: true }) },
+      where: { campaignId: m.campaignId, ...(master ? {} : openMaps(m.userId)) },
       orderBy: { createdAt: 'asc' },
     });
     // Nomes de pastas podem estragar surpresas: só o mestre recebe.
@@ -239,6 +240,10 @@ export class MapsService {
   async update(m: Membership, id: string, input: z.output<typeof updateMapSchema>) {
     const before = await this.find(m, id);
     await this.assertFolder(m, input.folderId);
+    if (input.onlyFor?.length) {
+      const found = await this.db.campaignMember.count({ where: { campaignId: m.campaignId, role: 'PLAYER', userId: { in: input.onlyFor } } });
+      if (found !== new Set(input.onlyFor).size) throw new BadRequestException('Jogador desconhecido nesta campanha');
+    }
     const after = await this.db.gameMap.update({
       where: { id },
       data: { ...input, version: { increment: 1 } },

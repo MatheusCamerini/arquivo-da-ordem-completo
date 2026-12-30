@@ -179,9 +179,17 @@ const ownerName = (id?: string | null) => props.campaign.members.find((m) => m.u
     <p v-if="!characters" class="muted">Carregando…</p>
     <p v-else-if="!characters.length" class="muted">Nenhuma ficha ainda.</p>
     <template v-else>
-      <div v-for="g in groups" :key="g.key" class="folder" :style="{ marginLeft: `${g.depth * 1.25}rem` }">
-        <div class="row wrap">
-          <button type="button" class="folder-head" :aria-expanded="!closed.has(g.key)" @click="toggle(g.key)">{{ closed.has(g.key) ? '▸' : '▾' }} {{ g.title }} ({{ g.total }})</button>
+      <div v-for="g in groups" :key="g.key" class="folder" :class="{ nested: g.depth }" :style="{ marginLeft: `${g.depth * 1.5}rem` }">
+        <div class="folder-bar">
+          <button type="button" class="folder-head" :aria-expanded="!closed.has(g.key)" @click="toggle(g.key)">
+            <svg class="folder-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path v-if="g.path" d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.6l2 2.2h8.4A1.5 1.5 0 0 1 21 8.700v9.800a1.5 1.5 0 0 1-1.5 1.5h-15A1.500 1.500 0 0 1 3 18.500z" />
+              <path v-else d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 8c0-3.300 3.600-6 8-6s8 2.700 8 6z" />
+            </svg>
+            <span class="folder-name">{{ g.title }}</span>
+            <span class="count">{{ g.total }}</span>
+            <span class="chevron" aria-hidden="true">{{ closed.has(g.key) ? '▸' : '▾' }}</span>
+          </button>
           <button v-if="organizing" type="button" class="link" :aria-label="`Marcar todas de ${g.title}`" @click="markGroup(g)">Marcar todas</button>
           <select v-if="organizing && g.path" :aria-label="`Mover a pasta ${g.title}`" :disabled="busy" @change="moveFolder(g.path, $event)">
             <option value="">Mover esta pasta…</option>
@@ -189,23 +197,27 @@ const ownerName = (id?: string | null) => props.campaign.members.find((m) => m.u
             <option v-for="p in folderPaths.filter((p) => !inside(p, g.path))" :key="p" :value="p">Para dentro de {{ label(p) }}</option>
           </select>
         </div>
-        <ul v-if="!closed.has(g.key)" class="list">
-          <li v-for="c in g.items" :key="c.id">
+        <ul v-if="!closed.has(g.key) && g.items.length" class="cards">
+          <li v-for="c in g.items" :key="c.id" class="card" :class="[c.kind.toLowerCase(), { marked: marked.includes(c.id) }]">
             <input v-if="organizing" v-model="marked" type="checkbox" :value="c.id" :aria-label="`Marcar ${c.name}`" />
-            <RouterLink class="who" :to="`/campanhas/${campaign.id}/fichas/${c.id}`">
-              <img v-if="c.portrait" class="avatar" :src="c.portrait" alt="" referrerpolicy="no-referrer" />{{ c.name }}
-            </RouterLink>
-            <span v-if="c.vitals && !c.vitals.pv.max" class="muted">sem classe definida</span>
-            <span v-else-if="c.vitals" class="muted">
-              PV {{ c.vitals.pv.current }}/{{ c.vitals.pv.max }}
-              <template v-if="c.kind !== 'THREAT'">
-                · PE {{ c.vitals.pe.current }}/{{ c.vitals.pe.max }} · SAN {{ c.vitals.san.current }}/{{ c.vitals.san.max }}
-              </template>
-            </span>
-            <span class="tag">
-              {{ kinds[c.kind] }}<template v-if="master && ownerName(c.ownerId)"> · {{ ownerName(c.ownerId) }}</template>
-              <template v-if="master && c.revealed"> · revelado</template>
-            </span>
+            <img v-if="c.portrait" class="face" :src="c.portrait" alt="" referrerpolicy="no-referrer" />
+            <span v-else class="face" aria-hidden="true">{{ c.name.trim().charAt(0).toUpperCase() }}</span>
+            <div class="info">
+              <RouterLink class="who" :to="`/campanhas/${campaign.id}/fichas/${c.id}`">{{ c.name }}</RouterLink>
+              <span class="muted">
+                {{ kinds[c.kind] }}<template v-if="master && ownerName(c.ownerId)"> de {{ ownerName(c.ownerId) }}</template>
+                <template v-if="master && c.revealed">, revelado</template>
+                <template v-else-if="master && c.sharedWith?.length">, visto por {{ c.sharedWith.map(ownerName).filter(Boolean).join(' e ') }}</template>
+              </span>
+              <div v-if="c.vitals?.pv.max" class="vitals">
+                <span class="pv">PV {{ c.vitals.pv.current }}/{{ c.vitals.pv.max }}</span>
+                <template v-if="c.kind !== 'THREAT'">
+                  <span class="pe">PE {{ c.vitals.pe.current }}/{{ c.vitals.pe.max }}</span>
+                  <span class="san">SAN {{ c.vitals.san.current }}/{{ c.vitals.san.max }}</span>
+                </template>
+              </div>
+              <span v-else-if="c.vitals" class="muted">sem classe definida</span>
+            </div>
           </li>
         </ul>
       </div>
@@ -231,7 +243,7 @@ const ownerName = (id?: string | null) => props.campaign.members.find((m) => m.u
         </template>
       </div>
     </template>
-    <form class="row between" @submit.prevent="create">
+    <form class="row between new-sheet" @submit.prevent="create">
       <label class="grow">Nome do personagem<input v-model="name" required maxlength="80" /></label>
       <label v-if="master">Tipo
         <select v-model="kind">

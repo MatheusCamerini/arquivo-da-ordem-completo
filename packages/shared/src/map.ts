@@ -10,6 +10,7 @@ export const updateMapSchema = z.strictObject({
   name: name.optional(),
   folderId: z.uuid().nullable().optional(),
   visible: z.boolean().optional(),
+  onlyFor: z.array(z.uuid()).max(20).optional(),
 });
 export const activeVariantSchema = z.strictObject({ variantId: z.uuid().nullable() });
 /** Retângulo em células; `all` cobre o mapa inteiro. */
@@ -65,6 +66,7 @@ export interface MarkerDto {
 }
 export interface MapSummaryDto {
   id: string; name: string; width: number; height: number; version: number;
+  onlyFor?: string[];
   visible?: boolean; folderId?: string | null;
 }
 export interface MapListDto { folders: { id: string; name: string }[]; maps: MapSummaryDto[] }

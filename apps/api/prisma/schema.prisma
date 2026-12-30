@@ -20,6 +20,8 @@ enum CharacterKind {
 }
 
 model Character {
+  /// Jogadores que veem a ficha como se estivesse revelada (quando não é para todos).
+  sharedWith String[]     @default([]) @db.Uuid
   /// Pasta escolhida pelo mestre; vazio = sem pasta.
   folder     String        @default("")
   tokens     MapToken[]
@@ -85,6 +87,8 @@ model GameMap {
   createdAt  DateTime    @default(now())
   image      MapImage?
   markers    MapMarker[]
+  /// Com o mapa mostrado, só estes jogadores o veem; vazio = todos.
+  onlyFor    String[]    @default([]) @db.Uuid
   /// Versão mostrada agora (dia, noite…); nulo = imagem original.
   variantId  String?     @db.Uuid
   variants   MapVariant[]

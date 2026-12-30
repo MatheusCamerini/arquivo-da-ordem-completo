@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { CATALOG, describeItem, KIND_NAMES } from '@ordem/rules';
-import { ServerEvents, type CharacterSummaryDto, type MapDto, type MapListDto, type MarkerDto, type MarkerItem, type MarkerStatusValue } from '@ordem/shared';
+import { type CampaignDto, ServerEvents, type CharacterSummaryDto, type MapDto, type MapListDto, type MarkerDto, type MarkerItem, type MarkerStatusValue } from '@ordem/shared';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import MapTokens from '../components/MapTokens.vue';
+import PlayerPicker from '../components/PlayerPicker.vue';
 import CombatPanel from '../components/CombatPanel.vue';
 import SheetWindows from '../components/SheetWindows.vue';
 import { openWindow } from '../windows';
@@ -38,6 +39,7 @@ const cast = ref<CharacterSummaryDto[]>([]);
 const sheets = ref<CharacterSummaryDto[]>([]);
 const otherMaps = ref<MapListDto['maps']>([]);
 const master = computed(() => map.value?.fog !== undefined);
+const players = ref<CampaignDto['members']>([]);
 const previous = ref<MapListDto['maps'][number] | null>(null);
 let latest = 0;
 
@@ -52,6 +54,7 @@ async function refresh() {
     cast.value = all.filter((c) => c.kind !== 'PC');
     otherMaps.value = list?.maps.filter((g) => g.id !== props.mapId) ?? [];
     previous.value = list?.maps.find((g) => g.id === trail.at(-1)) ?? null;
+    if (data.fog !== undefined) players.value = (await api<CampaignDto>('GET', `/campaigns/${props.id}`)).members.filter((p) => p.role === 'PLAYER');
     if (tokenId.value && !data.tokens.some((t) => t.id === tokenId.value)) tokenId.value = '';
     map.value = data;
     folders.value = list?.folders ?? [];
@@ -389,6 +392,11 @@ const radius = computed(() => Math.max(map.value!.width, map.value!.height) / 70
           <button class="ghost" :disabled="busy" @click="paintAll(true)">Revelar tudo</button>
           <button class="ghost" :disabled="busy" @click="paintAll(false)">Esconder tudo</button>
           <label class="check"><input type="checkbox" :checked="map.visible" @change="change({ visible: !map.visible })" />Mostrar aos jogadores</label>
+          <PlayerPicker
+            v-if="players.length" :players="players" :model-value="map.onlyFor ?? []"
+            :label="map.onlyFor?.length ? 'Só quem está marcado vê:' : 'Todos veem. Para limitar, marque:'"
+            @update:model-value="change({ onlyFor: $event })"
+          />
         </template>
       </div>
     </div>
@@ -575,7 +583,7 @@ const radius = computed(() => Math.max(map.value!.width, map.value!.height) / 70
             </label>
             </details>
             <details class="side-group">
-            <summary>Versões</summary>
+            <summary>Versões (dia, noite, névoa…)</summary>
             <p class="muted">Mesmos marcadores, névoa e tokens; muda só a imagem, que os jogadores veem na hora. Use uma imagem do mesmo formato ({{ map.width }} × {{ map.height }}).</p>
             <ul v-if="map.variants?.length" class="list">
               <li v-for="v in map.variants" :key="v.id">

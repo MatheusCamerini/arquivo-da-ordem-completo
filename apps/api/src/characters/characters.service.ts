@@ -10,6 +10,7 @@ import type { Membership } from '../campaigns/campaign.guard.js';
 import { PrismaService } from '../common/prisma.service.js';
 import { Prisma, type Character } from '../generated/client.js';
 import { RealtimeGateway } from '../realtime/realtime.gateway.js';
+import { sees, shared } from '../common/audience.js';
 import { portraitOf, portraitSelect } from './portrait.js';
 
 const MAX_PER_PLAYER = 10;
@@ -59,7 +60,7 @@ export class CharactersService {
 
   /** Quem não pode ver recebe 404, como se a ficha não existisse. */
   private assertVisible<T extends Character>(c: T | null | undefined, m: Membership): T {
-    if (!c || c.campaignId !== m.campaignId || !(this.hasFullAccess(c, m) || c.revealed)) {
+    if (!c || c.campaignId !== m.campaignId || !(this.hasFullAccess(c, m) || sees(c, m.userId))) {
       throw new NotFoundException('Ficha não encontrada');
     }
     return c;
@@ -75,7 +76,7 @@ export class CharactersService {
       access: 'full',
       ownerId: c.ownerId,
       conditions: c.conditions as string[],
-      ...(m.role === 'MASTER' ? { revealed: c.revealed, publicInfo: c.publicInfo, folder: c.folder } : {}),
+      ...(m.role === 'MASTER' ? { revealed: c.revealed, sharedWith: c.sharedWith, publicInfo: c.publicInfo, folder: c.folder } : {}),
       vitals: {
         pv: { current: c.pv, max: max.pv, temp: c.pvTemp },
         pe: { current: c.pe, max: max.pe, temp: c.peTemp },
@@ -102,7 +103,7 @@ export class CharactersService {
     const rows = await this.db.character.findMany({
       where: {
         campaignId: m.campaignId,
-        ...(m.role === 'MASTER' ? {} : { OR: [{ ownerId: m.userId, kind: 'PC' }, { revealed: true }] }),
+        ...(m.role === 'MASTER' ? {} : { OR: [{ ownerId: m.userId, kind: 'PC' }, { revealed: true }, { sharedWith: { has: m.userId } }] }),
       },
       orderBy: { createdAt: 'asc' },
       include: { image: portraitSelect },
@@ -218,7 +219,7 @@ export class CharactersService {
       create: { characterId: id, ...image },
       update: image,
     });
-    this.realtime.characterChanged(m.campaignId, id, c.ownerId, c.revealed);
+    this.realtime.characterChanged(m.campaignId, id, c.ownerId, shared(c));
   }
 
   async upload(m: Membership, id: string, file: Buffer) {
@@ -243,7 +244,7 @@ export class CharactersService {
   async removeImage(m: Membership, id: string) {
     const c = await this.assertCanSetImage(m, id);
     await this.db.characterImage.deleteMany({ where: { characterId: id } });
-    this.realtime.characterChanged(m.campaignId, id, c.ownerId, c.revealed);
+    this.realtime.characterChanged(m.campaignId, id, c.ownerId, shared(c));
   }
 
   /** Trava a linha para que duas alterações simultâneas não se sobrescrevam. */
@@ -256,10 +257,10 @@ export class CharactersService {
     const current = this.assertVisible(await this.db.character.findUnique({ where: { id } }), m);
     if (!this.hasFullAccess(current, m)) throw new ForbiddenException('Você não pode editar esta ficha');
     const can = await this.permissions(current, m);
-    const { version, name, profile, build, gear, notes, statblock, inCreation, revealed, publicInfo, ownerId } = input;
+    const { version, name, profile, build, gear, notes, statblock, inCreation, revealed, sharedWith, publicInfo, ownerId } = input;
     if (!can.manage) {
       // Jogador pode encerrar a própria criação, nunca reabri-la.
-      if (revealed !== undefined || publicInfo !== undefined || ownerId !== undefined || statblock || inCreation === true) {
+      if (revealed !== undefined || sharedWith !== undefined || publicInfo !== undefined || ownerId !== undefined || statblock || inCreation === true) {
         throw new ForbiddenException('Apenas o mestre pode fazer isso');
       }
       if (build && !can.build) throw new ForbiddenException('O mestre bloqueou a alteração destes dados');
@@ -272,6 +273,7 @@ export class CharactersService {
     }
     if (ownerId && current.kind !== 'PC') throw new BadRequestException('Só personagens de jogador têm dono');
     if (ownerId) await this.assertPlayer(m.campaignId, ownerId);
+    for (const userId of sharedWith ?? []) await this.assertPlayer(m.campaignId, userId);
 
     const after = await this.db.$transaction(async (tx) => {
       const c = await this.lock(tx, m, id);
@@ -295,14 +297,14 @@ export class CharactersService {
       return tx.character.update({
         where: { id },
         data: {
-          name, inCreation, revealed, publicInfo, ownerId,
+          name, inCreation, revealed, sharedWith, publicInfo, ownerId,
           data: sheet as unknown as Prisma.InputJsonValue,
           version: { increment: 1 },
           ...vitals,
         },
       });
     });
-    this.realtime.characterChanged(m.campaignId, id, after.ownerId, current.revealed || after.revealed);
+    this.realtime.characterChanged(m.campaignId, id, after.ownerId, shared(current) || shared(after));
     if (current.ownerId && current.ownerId !== after.ownerId) {
       this.realtime.characterChanged(m.campaignId, id, current.ownerId, false);
     }
@@ -340,7 +342,7 @@ export class CharactersService {
       throw new ForbiddenException('Você não pode mudar as condições desta ficha');
     }
     await this.db.character.update({ where: { id }, data: { conditions: [...new Set(list)] } });
-    this.realtime.characterChanged(m.campaignId, id, current.ownerId, current.revealed);
+    this.realtime.characterChanged(m.campaignId, id, current.ownerId, shared(current));
     // Token e iniciativa mostram as condições.
     this.realtime.combatChanged(m.campaignId);
     const maps = await this.db.mapToken.findMany({ where: { characterId: id }, select: { mapId: true, hidden: true, map: { select: { visible: true } } } });
@@ -361,7 +363,9 @@ export class CharactersService {
    */
   private receivers(m: Membership): Prisma.CharacterWhereInput {
     const played = { kind: 'PC' as const, ownerId: { not: null } };
-    const shown = { revealed: true, kind: { in: m.role === 'MASTER' ? ['PC' as const, 'NPC' as const] : ['PC' as const] } };
+    const shown = m.role === 'MASTER'
+      ? { kind: { in: ['PC' as const, 'NPC' as const] }, OR: [{ revealed: true }, { sharedWith: { isEmpty: false } }] }
+      : { kind: 'PC' as const, OR: [{ revealed: true }, { sharedWith: { has: m.userId } }] };
     return { campaignId: m.campaignId, OR: [played, shown] };
   }
 
@@ -406,7 +410,7 @@ export class CharactersService {
       }
       return { from, to };
     });
-    for (const c of [result.from, result.to]) this.realtime.characterChanged(m.campaignId, c.id, c.ownerId, c.revealed);
+    for (const c of [result.from, result.to]) this.realtime.characterChanged(m.campaignId, c.id, c.ownerId, shared(c));
   }
 
   async remove(m: Membership, id: string) {
@@ -417,6 +421,6 @@ export class CharactersService {
     const onMaps = await this.db.mapToken.count({ where: { characterId: id, hidden: false } });
     await this.db.character.delete({ where: { id } });
     // Se havia token à vista, os jogadores também precisam atualizar o mapa.
-    this.realtime.characterChanged(m.campaignId, id, c.ownerId, c.revealed || onMaps > 0);
+    this.realtime.characterChanged(m.campaignId, id, c.ownerId, shared(c) || onMaps > 0);
   }
 }

@@ -107,6 +107,7 @@ export const updateCharacterSchema = z.strictObject({
   statblock: statblockSchema.optional(),
   inCreation: z.boolean().optional(),
   revealed: z.boolean().optional(),
+  sharedWith: z.array(z.uuid()).max(20).optional(),
   publicInfo: text.optional(),
   ownerId: z.uuid().nullable().optional(),
 });
@@ -129,6 +130,7 @@ export interface CharacterSummaryDto {
   folder?: string;
   ownerId?: string | null;
   revealed?: boolean;
+  sharedWith?: string[];
   vitals?: { pv: Vital; pe: Vital; san: Vital };
   publicInfo?: string;
   /** Endereço do retrato; só vem para quem pode ver a ficha. */
@@ -143,7 +145,12 @@ export interface CharacterDto extends CharacterSummaryDto {
 }
 
 export const sheetFolderSchema = z.strictObject({
-  ids: z.array(z.uuid()).min(1).max(200), folder: z.string().trim().max(40),
+  ids: z.array(z.uuid()).min(1).max(200),
+  /** Caminho com "/" para pastas dentro de pastas. */
+  folder: z.string().max(200)
+    .transform((v) => v.split('/').map((s) => s.trim()).filter(Boolean))
+    .refine((parts) => parts.length <= 5 && parts.every((s) => s.length <= 40), 'Até 5 pastas, com nomes de até 40 letras')
+    .transform((parts) => parts.join('/')),
 });
 
 const bar = z.object({ current: count, temp: count });

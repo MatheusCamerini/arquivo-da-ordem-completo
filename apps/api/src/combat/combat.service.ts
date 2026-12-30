@@ -4,6 +4,7 @@ import { emptySheet, type CombatDto, type combatEntrySchema, type SheetData } fr
 import { randomInt, randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import type { Membership } from '../campaigns/campaign.guard.js';
+import { sees } from '../common/audience.js';
 import { portraitOf, portraitSelect } from '../characters/portrait.js';
 import { PrismaService } from '../common/prisma.service.js';
 import { Prisma, type Character } from '../generated/client.js';
@@ -72,7 +73,7 @@ export class CombatService {
       const c = known.get(e.characterId);
       if (!c || (!master && e.hidden)) return [];
       const mine = c.kind === 'PC' && c.ownerId === m.userId;
-      const open = master || mine || c.revealed;
+      const open = master || mine || sees(c, m.userId);
       // Ficha de NPC não revelada: o jogador não recebe nem o nome.
       const named = open || c.kind === 'PC';
       return [{

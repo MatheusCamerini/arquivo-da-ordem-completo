@@ -26,8 +26,8 @@ const backupSchema = z.object({
   members: z.array(z.object({ userId: id, name: z.string().max(80) })).max(100),
   characters: z.array(z.object({
     id, kind: z.enum(['PC', 'NPC', 'THREAT']), name: z.string().min(1).max(80), ownerId: id.nullable(),
-    inCreation: z.boolean(), revealed: z.boolean(), publicInfo: z.string().max(5000),
-    folder: z.string().max(40).default(''),
+    inCreation: z.boolean(), revealed: z.boolean(), sharedWith: z.array(id).max(20).default([]), publicInfo: z.string().max(5000),
+    folder: z.string().max(200).default(''),
     conditions: z.array(z.string().max(40)).max(20).default([]),
     data: z.record(z.string(), z.unknown()),
     pv: count, pe: count, san: count, pvTemp: count, peTemp: count, sanTemp: count,
@@ -35,7 +35,7 @@ const backupSchema = z.object({
   })).max(500),
   mapFolders: z.array(z.object({ id, name: z.string().max(80) })).max(30),
   maps: z.array(z.object({
-    id, folderId: id.nullable(), name: z.string().min(1).max(80), visible: z.boolean(),
+    id, folderId: id.nullable(), name: z.string().min(1).max(80), visible: z.boolean(), onlyFor: z.array(id).max(20).default([]),
     width: z.number().int().min(1).max(3072), height: z.number().int().min(1).max(3072),
     cellSize: z.number().int().min(8).max(400), fog: z.string().max(10000).regex(/^[01]*$/), createdAt: date,
     variantId: id.nullable().default(null),
@@ -97,7 +97,7 @@ export class RestoreService {
     const players = new Set(known.map((k) => k.userId));
     const wanted = new Set(backup.members.map((x) => x.userId).filter((x) => players.has(x)));
 
-    const characters = backup.characters.map(({ image, data, id: old, ownerId, conditions, ...c }) => {
+    const characters = backup.characters.map(({ image, data, id: old, ownerId, conditions, sharedWith, ...c }) => {
       const parsed = importCharacterSchema.shape.sheet.safeParse({ ...emptySheet(), ...data });
       if (!parsed.success) warnings.push(`Ficha "${c.name}": há campos fora do formato; foram mantidos como estavam.`);
       const owner = ownerId && wanted.has(ownerId) ? ownerId : null;
@@ -107,7 +107,7 @@ export class RestoreService {
       }
       const sheet = parsed.success ? parsed.data : { ...emptySheet(), ...data };
       return {
-        ...c, id: ids.get(old)!, campaignId, ownerId: owner, conditions,
+        ...c, id: ids.get(old)!, campaignId, ownerId: owner, conditions, sharedWith: sharedWith.filter((x) => wanted.has(x)),
         data: sheet as unknown as Prisma.InputJsonValue,
       };
     });
@@ -157,7 +157,13 @@ export class RestoreService {
       await tx.character.createMany({ data: characters });
       for (const p of portraits) await tx.characterImage.create({ data: p });
       await tx.mapFolder.createMany({ data: backup.mapFolders.map((f) => ({ id: ids.get(f.id)!, campaignId, name: f.name })) });
-      for (const { id: old, folderId, fog, variantId, variants, markers: _m, tokens: _t, ...map } of maps) {
+      for (const { id: old, folderId, fog, variantId, variants, onlyFor, markers: _m, tokens: _t, ...map } of maps) {
+        const allowed = onlyFor.filter((x) => wanted.has(x));
+        // Mapa restrito cujos jogadores não voltaram não pode ficar aberto a todos.
+        if (onlyFor.length && !allowed.length && map.visible) {
+          map.visible = false;
+          warnings.push(`Mapa "${map.name}": era só de alguns jogadores; ficou escondido.`);
+        }
         const kept = variants.filter((v) => variantImages.has(v.id)).map((v, i) => ({
           oldId: v.id, id: randomUUID(), name: v.name, data: variantImages.get(v.id)!,
           createdAt: new Date(map.createdAt.getTime() + i),
@@ -166,7 +172,7 @@ export class RestoreService {
         bytes.forEach((_, i) => (bytes[i] = fog[i] === '1' ? 1 : 0));
         await tx.gameMap.create({
           data: {
-            ...map, id: ids.get(old)!, campaignId, fog: bytes,
+            ...map, id: ids.get(old)!, campaignId, fog: bytes, onlyFor: allowed,
             folderId: folderId && folderIds.has(folderId) ? ids.get(folderId)! : null,
             image: { create: { data: mapImages.get(old)! } },
             variantId: kept.find((v) => v.oldId === variantId)?.id ?? null,
