@@ -1,3 +1,4 @@
+import { readTokenStyle, tokenStyleSchema } from '@ordem/shared';
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import {
   defaultSettings, emptySheet, importCharacterSchema, markerItemSchema, markerNpcSchema, markerStatus,
@@ -29,6 +30,7 @@ const backupSchema = z.object({
     inCreation: z.boolean(), revealed: z.boolean(), sharedWith: z.array(id).max(20).default([]), publicInfo: z.string().max(5000),
     folder: z.string().max(200).default(''),
     conditions: z.array(z.string().max(40)).max(20).default([]),
+    tokenStyle: tokenStyleSchema.catch(readTokenStyle({})).default(readTokenStyle({})),
     data: z.record(z.string(), z.unknown()),
     pv: count, pe: count, san: count, pvTemp: count, peTemp: count, sanTemp: count,
     createdAt: date, image: z.object({ url: z.string().max(500).startsWith('https://').nullable() }).nullable(),

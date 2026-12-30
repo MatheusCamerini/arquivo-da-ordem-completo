@@ -1,3 +1,4 @@
+import type { TokenStyle } from './token-style.js';
 import { z } from 'zod';
 
 const name = z.string().trim().min(1, 'Informe um nome').max(80);
@@ -94,6 +95,9 @@ export interface TokenDto {
   /** Ausente quando o jogador não pode abrir a ficha. */
   characterId?: string; portrait?: string; conditions?: string[];
   movable: boolean;
+  style: TokenStyle;
+  /** Mestre ou dono da ficha: pode mudar a aparência. */
+  editable: boolean;
   /** Só o mestre recebe. */
   hidden?: boolean;
 }

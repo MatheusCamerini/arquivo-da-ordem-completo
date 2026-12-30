@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import type { TokenDto } from '@ordem/shared';
 import { ref } from 'vue';
+import TokenFace from './TokenFace.vue';
+import { scale } from './token-look';
 
 const props = defineProps<{
   tokens: TokenDto[]; width: number; height: number; step: number;
   /** Falso enquanto o mestre usa outra ferramenta sobre o mapa. */
-  active: boolean; selected: string;
+  active: boolean; selected: string; names: boolean;
 }>();
 const emit = defineEmits<{ select: [id: string]; move: [id: string, x: number, y: number] }>();
 
@@ -47,13 +49,14 @@ function key(event: KeyboardEvent, t: TokenDto) {
     <button
       v-for="t in tokens" :key="t.id" type="button" class="token"
       :class="{ npc: t.npc, hidden: t.hidden, movable: t.movable, selected: t.id === selected }"
-      :style="{ left: (at(t).x / width) * 100 + '%', top: (at(t).y / height) * 100 + '%' }"
-      :aria-label="`Token de ${t.name}`" :title="t.name"
+      :style="{ left: (at(t).x / width) * 100 + '%', top: (at(t).y / height) * 100 + '%', '--size': scale[t.style.size] }"
+      :aria-label="`Token de ${t.name}`" :title="t.hidden ? `${t.name} (escondido dos jogadores)` : t.name"
       @pointerdown="down($event, t)" @pointermove="move" @pointerup="up" @pointercancel="drag = null"
       @click="emit('select', t.id)" @keydown="key($event, t)"
     >
-      <img v-if="t.portrait" :src="t.portrait" alt="" draggable="false" referrerpolicy="no-referrer" />
-      <span v-else>{{ t.name.slice(0, 2) }}</span>
+      <TokenFace :name="t.name" :npc="t.npc" :portrait="t.portrait" :look="t.style" />
+      <span v-if="t.conditions?.length" class="token-badge" :title="t.conditions.join(', ')">{{ t.conditions.length }}</span>
+      <span v-if="names" class="token-name">{{ t.name }}</span>
     </button>
   </div>
 </template>

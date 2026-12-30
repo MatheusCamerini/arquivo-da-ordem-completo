@@ -79,6 +79,22 @@ describe('portais e tokens', { skip: !url && 'TEST_DATABASE_URL não definida' }
     assert.equal((await send(master, 'DELETE', `${path}/tokens/${theirs}`)).status, 204);
   });
 
+  test('aparência: mestre muda qualquer uma, jogador só a do próprio personagem', async () => {
+    const style = (user, id, body) => send(user, 'PUT', `${base}/characters/${id}/token-style`, body);
+    const look = { color: 'roxo', frame: 'selo', size: 'grande', art: 'caveira', focus: 'topo' };
+    assert.equal((await style(player, pc, look)).status, 204);
+    const mine = (await view(player)).tokens.find((t) => t.name === 'Ana');
+    assert.deepEqual([mine.style, mine.editable], [look, true]);
+    assert.equal((await style(player, npc, look)).status, 404, 'ficha que o jogador não vê');
+    const { version } = (await get(master, `${base}/characters/${npc}`)).data;
+    assert.equal((await send(master, 'PATCH', `${base}/characters/${npc}`, { version, revealed: true })).status, 200);
+    assert.equal((await style(master, npc, { color: 'preto' })).status, 204);
+    assert.equal((await style(player, npc, look)).status, 403);
+    assert.equal((await style(outsider, pc, look)).status, 404);
+    assert.equal((await style(master, pc, { color: 'url(x)' })).status, 400);
+    assert.equal((await view(master)).tokens.find((t) => t.name === 'Ana').style.color, 'roxo');
+  });
+
   test('tempo real: mover token escondido não avisa o jogador', async () => {
     const added = (await send(master, 'POST', `${path}/tokens`, { characterId: npc, x: 30, y: 30 })).data.id;
     const socket = await connect(player.cookie);

@@ -119,6 +119,9 @@ describe('iniciativa, itens e restauração', { skip: !url && 'TEST_DATABASE_URL
     assert.equal((await put(master)).status, 204);
     assert.equal((await get(master, '/characters')).find((c) => c.id === npc).folder, 'Vila');
     assert.ok((await get(player, '/characters')).every((c) => c.folder === undefined));
+    await send(master, 'PUT', `${base}/characters/folder`, { ids: [threat], folder: ' Vila / / Matas ' });
+    assert.equal((await get(master, '/characters')).find((c) => c.id === threat).folder, 'Vila/Matas');
+    assert.equal((await send(master, 'PUT', `${base}/characters/folder`, { ids: [threat], folder: 'a/b/c/d/e/f' })).status, 400);
   });
 
   test('versões do mapa: mesmos marcadores, só o mestre troca', async () => {
@@ -139,6 +142,7 @@ describe('iniciativa, itens e restauração', { skip: !url && 'TEST_DATABASE_URL
   });
 
   test('restaurar o backup cria uma campanha nova igual', async () => {
+    assert.equal((await send(master, 'PUT', `${base}/characters/${pc}/token-style`, { color: 'roxo', frame: 'selo' })).status, 204);
     const zip = Buffer.from(await (await fetch(`${origin}${base}/backup`, { headers: { cookie: master.cookie } })).arrayBuffer());
     const bad = await upload('/api/backups/restore', Buffer.from('nada'), 'application/zip');
     assert.equal(bad.status, 400);
@@ -157,6 +161,7 @@ describe('iniciativa, itens e restauração', { skip: !url && 'TEST_DATABASE_URL
     assert.equal(casa.markers[0].portal.name, 'Porao');
     assert.equal(casa.markers[0].npcs[0].characterId, list[2].id);
     assert.equal(casa.tokens[0].characterId, list[0].id);
+    assert.deepEqual([casa.tokens[0].style.color, casa.tokens[0].style.frame], ['roxo', 'selo'], 'aparência do token volta');
     assert.deepEqual(casa.variants.map((v) => v.name), ['Noite']);
     assert.equal(casa.variantId, casa.variants[0].id);
     assert.equal(list[2].folder, 'Vila');

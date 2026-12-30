@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
-import type { TokenDto, tokenSchema, updateTokenSchema } from '@ordem/shared';
+import { readTokenStyle, type TokenDto, type tokenSchema, type updateTokenSchema } from '@ordem/shared';
 import type { z } from 'zod';
 import { sees } from '../common/audience.js';
 import { portraitOf, portraitSelect } from '../characters/portrait.js';
@@ -11,7 +11,7 @@ import { isRevealed } from './fog.js';
 const MAX_TOKENS = 60;
 const include = {
   character: {
-    select: { id: true, campaignId: true, name: true, kind: true, ownerId: true, revealed: true, sharedWith: true, conditions: true, image: portraitSelect },
+    select: { id: true, campaignId: true, name: true, kind: true, ownerId: true, revealed: true, sharedWith: true, conditions: true, tokenStyle: true, image: portraitSelect },
   },
 } as const;
 
@@ -36,6 +36,8 @@ export async function listTokens(db: PrismaService, m: Membership, map: GameMap)
     return [{
       id: t.id, name: c.name, x: t.x, y: t.y, npc: c.kind !== 'PC',
       movable: master || (own && free),
+      style: readTokenStyle(c.tokenStyle),
+      editable: master || own,
       ...(open ? { characterId: c.id, portrait: portraitOf(c), conditions: c.conditions as string[] } : {}),
       ...(master ? { hidden: t.hidden } : {}),
     }];

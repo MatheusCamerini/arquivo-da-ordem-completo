@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { CATALOG, describeItem, KIND_NAMES } from '@ordem/rules';
-import { type CampaignDto, ServerEvents, type CharacterSummaryDto, type MapDto, type MapListDto, type MarkerDto, type MarkerItem, type MarkerStatusValue } from '@ordem/shared';
+import { type CampaignDto, ServerEvents, type CharacterSummaryDto, type MapDto, type MapListDto, type MarkerDto, type MarkerItem, type MarkerStatusValue, type TokenStyle } from '@ordem/shared';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import MapTokens from '../components/MapTokens.vue';
+import TokenStyler from '../components/TokenStyler.vue';
 import PlayerPicker from '../components/PlayerPicker.vue';
 import CombatPanel from '../components/CombatPanel.vue';
 import SheetWindows from '../components/SheetWindows.vue';
@@ -89,6 +90,16 @@ function toggleMarkers() {
   showMarkers.value = !showMarkers.value;
   try {
     localStorage.setItem('ver-marcadores', showMarkers.value ? 'sim' : 'nao');
+  } catch { /* só não lembra da escolha */ }
+}
+const showNames = ref(true);
+try {
+  showNames.value = localStorage.getItem('ver-nomes') !== 'nao';
+} catch { /* sem armazenamento, vale o padrão */ }
+function toggleNames() {
+  showNames.value = !showNames.value;
+  try {
+    localStorage.setItem('ver-nomes', showNames.value ? 'sim' : 'nao');
   } catch { /* só não lembra da escolha */ }
 }
 type Mode = 'ver' | 'revelar' | 'esconder' | 'marcar' | 'mover';
@@ -224,6 +235,11 @@ async function moveToken(id: string, x: number, y: number) {
 const tokenHidden = (hidden: boolean) =>
   run(async () => {
     await api('PATCH', `${url}/tokens/${tokenId.value}`, { hidden });
+    await refresh();
+  });
+const styleToken = (style: TokenStyle) =>
+  run(async () => {
+    await api('PUT', `/campaigns/${props.id}/characters/${token.value!.characterId}/token-style`, style);
     await refresh();
   });
 const removeToken = () =>
@@ -376,6 +392,7 @@ const radius = computed(() => Math.max(map.value!.width, map.value!.height) / 70
       <div class="row wrap">
         <label class="check">Zoom<input v-model.number="zoom" type="range" min="1" max="4" step="0.25" /></label>
         <label class="check"><input type="checkbox" :checked="showMarkers" @change="toggleMarkers" />Ver marcadores</label>
+        <label class="check"><input type="checkbox" :checked="showNames" @change="toggleNames" />Ver nomes</label>
         <label v-if="sheets.length" class="check">Janela
           <select @change="openChoice">
             <option value="">Abrir ficha…</option>
@@ -424,7 +441,7 @@ const radius = computed(() => Math.max(map.value!.width, map.value!.height) / 70
           </svg>
           <MapTokens
             :tokens="map.tokens" :width="map.width" :height="map.height" :step="map.cellSize"
-            :active="mode === 'ver'" :selected="tokenId" @select="selectToken" @move="moveToken"
+            :active="mode === 'ver'" :names="showNames" :selected="tokenId" @select="selectToken" @move="moveToken"
           />
         </div>
       </div>
@@ -442,6 +459,7 @@ const radius = computed(() => Math.max(map.value!.width, map.value!.height) / 70
             <p v-if="covered(token)" class="notice">Este token está sob a névoa: só o dono o vê.</p>
             <label class="check"><input type="checkbox" :checked="!token.hidden" :disabled="busy" @change="tokenHidden(!token.hidden)" />Jogadores veem este token</label>
           </template>
+          <TokenStyler v-if="token.editable" :token="token" :busy="busy" @change="styleToken" />
           <div class="row wrap">
             <button class="ghost" @click="tokenId = ''">Fechar</button>
             <button v-if="master" class="link" @click="removeToken">Tirar do mapa</button>

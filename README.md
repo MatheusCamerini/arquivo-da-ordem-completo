@@ -141,6 +141,13 @@ jogadores.
 - Mapa: ligue “Mostrar aos jogadores” e marque quem vê (ninguém marcado = todos).
 - Ficha: na aba do mestre, “Ou mostrar só para:” (vale o mesmo que revelar, só para eles).
 
+## Aparência dos tokens
+
+No mapa, clique no token e abra **Aparência do token**: moldura (corda, ferro, selo de cera, Sangue, Morte, Conhecimento, Energia ou Medo), cor, desenho (imagem da ficha, iniciais ou um símbolo),
+tamanho e, para imagens de corpo inteiro, mostrar a parte de cima. Vale para a ficha em todos os mapas. O mestre muda
+qualquer token; o jogador, só o do próprio personagem. **Ver nomes** liga e desliga os nomes sob os tokens neste navegador.
+Banco: migração `0011_token_style` (uma coluna nova em `Character`), aplicada sozinha pelo `npm start`.
+
 ## Testes
 
 Use um banco **descartável**:

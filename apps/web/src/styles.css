@@ -220,15 +220,38 @@ h3.first { margin-top: 0; }
 
 /* tokens */
 .tokens { position: absolute; inset: 0; pointer-events: none; }
-.token { position: absolute; width: max(30px, 4.5%); aspect-ratio: 1; padding: 0; transform: translate(-50%, -50%);
-  display: grid; place-items: center; overflow: hidden; pointer-events: auto; touch-action: manipulation;
-  border: 3px solid var(--accent); background: #04221f; color: var(--text); font-size: .75rem; font-weight: 700; }
-.token.npc { border-color: #ff8f8a; }
-.token.hidden { border-style: dashed; opacity: .65; }
+.token { position: absolute; width: calc(max(54px, 7.6%) * var(--size, 1)); aspect-ratio: 1; padding: 0; border: 0; border-radius: 0; background: none; transform: translate(-50%, -50%); pointer-events: auto; touch-action: manipulation; }
 .token.movable { cursor: grab; touch-action: none; }
-.token.selected { outline: 3px solid #fff; }
-.token img { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.token.movable:active { cursor: grabbing; }
+.token.hidden .face-frame { opacity: .55; filter: grayscale(.7) drop-shadow(0 3px 4px #000a); }
+.token.selected .face-frame { filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 2px #fff) drop-shadow(0 0 9px var(--ring)); }
+.token:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 .tokens.idle .token { pointer-events: none; }
+.token-name { position: absolute; top: calc(100% + 1px); left: 50%; transform: translateX(-50%); max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 .7rem; clip-path: polygon(0 0, 100% 0, calc(100% - .4rem) 50%, 100% 100%, 0 100%, .4rem 50%); background: linear-gradient(#efe0b8, #d3bd87); color: #2b1c07; font-family: var(--title); font-size: .86rem; font-weight: 700; line-height: 1.35; pointer-events: none; }
+.token-badge { position: absolute; top: -3px; right: -3px; min-width: 1.15rem; height: 1.15rem; border-radius: 99px; display: grid; place-items: center; background: var(--warn); color: #1a1500; font-size: .68rem; font-weight: 800; box-shadow: 0 1px 4px #0009; }
+
+/* o rosto do token: retrato no centro e a moldura desenhada por cima */
+.face-frame { display: block; position: relative; width: 100%; aspect-ratio: 1; filter: drop-shadow(0 4px 4px #000a); container-type: inline-size; }
+.face-inner { position: absolute; inset: 15.5%; display: grid; place-items: center; overflow: hidden; border-radius: 50%; background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--ring), #0b2a30 70%), #03141a 80%); color: #f2fbf9; }
+.face-inner img { width: 100%; height: 100%; object-fit: cover; pointer-events: none; filter: saturate(.9) contrast(1.08); }
+.face-inner img.top { object-position: 50% 0; }
+.face-frame .face-inner svg { position: static; width: 66%; height: 66%; fill: currentColor; }
+.face-frame .frame-art { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.initials { font-family: var(--title); font-weight: 700; font-size: 30cqw; line-height: 1; }
+
+/* escolha da aparência */
+.styler fieldset { border: 0; padding: 0; margin: .6rem 0; min-width: 0; }
+.styler legend { font-size: .85rem; color: var(--muted); padding: 0; margin-bottom: .3rem; }
+.swatches, .choices { display: flex; flex-wrap: wrap; gap: .4rem; }
+.styler .swatch { width: 1.8rem; height: 1.8rem; padding: 0; border-radius: 50%; border: 1px solid #ffffff40; }
+.styler .swatch.auto { background: conic-gradient(#4fd1c5 0 50%, #e8716c 0); }
+.styler .swatch[aria-pressed='true'] { outline: 2px solid #fff; outline-offset: 2px; }
+.styler .choice { width: 3rem; height: 3rem; padding: .3rem; border-radius: 12px; border: 1px solid var(--line); background: var(--field); }
+.styler .frames { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.styler .frames .choice { color: var(--text); width: auto; height: auto; padding: .5rem .2rem .3rem; display: flex; flex-direction: column; align-items: center; gap: .35rem; }
+.frames .face-frame { width: 3.4rem; }
+.frames .choice > span:last-child { font-size: .68rem; line-height: 1.2; font-weight: 600; overflow-wrap: anywhere; }
+.styler .choice[aria-pressed='true'] { border-color: var(--accent); background: #123a40; }
 
 /* Janelas flutuantes de ficha */
 .sheet-window { position: fixed; display: flex; flex-direction: column; width: 480px; height: 70vh; min-width: 300px; min-height: 260px; max-width: 100vw; max-height: 92vh; overflow: hidden; resize: both; padding-bottom: 14px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 40px #0009; }

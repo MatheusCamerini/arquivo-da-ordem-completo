@@ -1,3 +1,4 @@
+import type { TokenStyle } from '@ordem/shared';
 import sharp from 'sharp';
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { compute, worsened, type Derived } from '@ordem/rules';
@@ -345,6 +346,17 @@ export class CharactersService {
     this.realtime.characterChanged(m.campaignId, id, current.ownerId, shared(current));
     // Token e iniciativa mostram as condições.
     this.realtime.combatChanged(m.campaignId);
+    const maps = await this.db.mapToken.findMany({ where: { characterId: id }, select: { mapId: true, hidden: true, map: { select: { visible: true } } } });
+    for (const t of maps) this.realtime.mapChanged(m.campaignId, t.mapId, t.map.visible && !t.hidden);
+  }
+
+  /** Aparência do token: o mestre muda qualquer uma; o jogador, só a do próprio personagem. */
+  async tokenStyle(m: Membership, id: string, style: TokenStyle) {
+    const current = this.assertVisible(await this.db.character.findUnique({ where: { id } }), m);
+    if (m.role !== 'MASTER' && !(current.kind === 'PC' && current.ownerId === m.userId)) {
+      throw new ForbiddenException('Você só pode mudar o token do seu personagem');
+    }
+    await this.db.character.update({ where: { id }, data: { tokenStyle: style } });
     const maps = await this.db.mapToken.findMany({ where: { characterId: id }, select: { mapId: true, hidden: true, map: { select: { visible: true } } } });
     for (const t of maps) this.realtime.mapChanged(m.campaignId, t.mapId, t.map.visible && !t.hidden);
   }

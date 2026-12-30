@@ -37,6 +37,8 @@ model Character {
   revealed   Boolean       @default(false)
   publicInfo String        @default("")
   conditions Json          @default("[]")
+  /// Aparência do token (cor, formato, tamanho, símbolo).
+  tokenStyle Json          @default("{}")
   data       Json
   pv         Int           @default(0)
   pe         Int           @default(0)
