@@ -82,11 +82,16 @@ describe('portais e tokens', { skip: !url && 'TEST_DATABASE_URL não definida' }
   test('aparência: mestre muda qualquer uma, jogador só a do próprio personagem', async () => {
     const style = (user, id, body) => send(user, 'PUT', `${base}/characters/${id}/token-style`, body);
     const plain = (await view(player)).tokens.find((t) => t.name === 'Ana').style;
-    assert.deepEqual([plain.size, plain.label], ['pequeno', false], 'padrão');
-    const look = { color: 'roxo', frame: 'selo', size: 'grande', art: 'caveira', focus: 'topo', label: true, figure: null, rotation: 90, flip: true };
+    assert.deepEqual([plain.size, plain.label], [100, false], 'padrão');
+    const look = { color: 'roxo', frame: 'selo', size: 185, art: 'caveira', focus: 'topo', label: true, figure: null, rotation: 90, flip: true };
     assert.equal((await style(player, pc, look)).status, 204);
     const mine = (await view(player)).tokens.find((t) => t.name === 'Ana');
     assert.deepEqual([mine.style, mine.editable], [look, true]);
+    // Tamanho antigo, por nome, vira porcentagem; fora da faixa é recusado.
+    assert.equal((await style(player, pc, { ...look, size: 'grande' })).status, 204);
+    assert.equal((await view(player)).tokens.find((t) => t.name === 'Ana').style.size, 193);
+    assert.equal((await style(player, pc, { ...look, size: 900 })).status, 400);
+    assert.equal((await style(player, pc, look)).status, 204);
     assert.equal((await style(player, npc, look)).status, 404, 'ficha que o jogador não vê');
     const { version } = (await get(master, `${base}/characters/${npc}`)).data;
     assert.equal((await send(master, 'PATCH', `${base}/characters/${npc}`, { version, revealed: true })).status, 200);

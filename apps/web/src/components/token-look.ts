@@ -15,7 +15,8 @@ export const colorsOf = (style: TokenStyle, npc: boolean): [string, string, stri
   return [mix(base, '#ffffff', 0.55), base, mix(base, '#000000', 0.72)];
 };
 
-export const scale: Record<TokenStyle['size'], number> = { minimo: 0.35, mini: 0.52, pequeno: 0.75, medio: 1, grande: 1.45, enorme: 2.1, gigante: 3 };
+/** 100% equivale a três quartos da largura base do token no mapa. */
+export const scaleOf = (style: TokenStyle) => (0.75 * style.size) / 100;
 
 /** Desenhos simples em uma grade de 24 × 24. */
 export const glyphs: Partial<Record<TokenStyle['art'], string>> = {

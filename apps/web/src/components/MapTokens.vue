@@ -2,7 +2,7 @@
 import type { TokenDto } from '@ordem/shared';
 import { ref } from 'vue';
 import TokenFace from './TokenFace.vue';
-import { scale } from './token-look';
+import { scaleOf } from './token-look';
 
 const props = defineProps<{
   tokens: TokenDto[]; width: number; height: number; step: number;
@@ -58,7 +58,7 @@ function key(event: KeyboardEvent, t: TokenDto) {
     <button
       v-for="t in tokens" :key="t.id" type="button" class="token"
       :class="{ npc: t.npc, free: t.style.art === 'figura' && t.figure, hidden: t.hidden, movable: t.movable, selected: t.id === selected }"
-      :style="{ left: (at(t).x / width) * 100 + '%', top: (at(t).y / height) * 100 + '%', '--size': scale[t.style.size], '--turn': `${t.style.rotation}deg`, '--flip': t.style.flip ? -1 : 1 }"
+      :style="{ left: (at(t).x / width) * 100 + '%', top: (at(t).y / height) * 100 + '%', '--size': scaleOf(t.style), '--turn': `${t.style.rotation}deg`, '--flip': t.style.flip ? -1 : 1 }"
       :aria-label="`Token de ${t.name}`" :title="t.hidden ? `${t.name} (escondido dos jogadores)` : t.name"
       @pointerdown="down($event, t)" @pointermove="move" @pointerup="up" @pointercancel="drag = null"
       @click="emit('select', t.id)" @keydown="key($event, t)" @contextmenu="menu($event, t)"

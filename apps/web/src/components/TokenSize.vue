@@ -1,18 +1,28 @@
 <script setup lang="ts">
-import { tokenSizes, type TokenDto, type TokenStyle } from '@ordem/shared';
+import { MAX_TOKEN_SIZE, MIN_TOKEN_SIZE, type TokenDto, type TokenStyle } from '@ordem/shared';
 import { ref, watch } from 'vue';
 
 const props = defineProps<{ token: TokenDto; busy: boolean }>();
 const emit = defineEmits<{ change: [style: TokenStyle] }>();
-const names = { minimo: 'Mínimo', mini: 'Muito pequeno', pequeno: 'Pequeno', medio: 'Médio', grande: 'Grande', enorme: 'Enorme', gigante: 'Gigante' };
-/** O nome acompanha o arrasto; só grava ao soltar. */
-const step = ref(0);
-watch(() => props.token.style.size, (size) => (step.value = tokenSizes.indexOf(size)), { immediate: true });
-const save = () => emit('change', { ...props.token.style, size: tokenSizes[step.value]! });
+const size = ref(100);
+watch(() => props.token.style.size, (value) => (size.value = value), { immediate: true });
+const clamp = (value: number) => Math.min(MAX_TOKEN_SIZE, Math.max(MIN_TOKEN_SIZE, Math.round(value) || 100));
+/** O token no mapa acompanha o arrasto; só grava ao soltar. */
+function preview() {
+  props.token.style.size = clamp(size.value);
+}
+function save(value: number) {
+  size.value = clamp(value);
+  emit('change', { ...props.token.style, size: size.value });
+}
 </script>
 
 <template>
-  <label class="token-size">Tamanho: {{ names[tokenSizes[step]!] }}
-    <input v-model.number="step" type="range" min="0" :max="tokenSizes.length - 1" step="1" :disabled="busy" aria-label="Tamanho do token" :aria-valuetext="names[tokenSizes[step]!]" @change="save" />
-  </label>
+  <div class="token-size">
+    <span>Tamanho</span>
+    <input v-model.number="size" type="range" :min="MIN_TOKEN_SIZE" :max="MAX_TOKEN_SIZE" step="1" :disabled="busy" aria-label="Tamanho do token" :aria-valuetext="`${size}%`" @input="preview" @change="save(size)" />
+    <label class="percent">
+      <input type="number" :min="MIN_TOKEN_SIZE" :max="MAX_TOKEN_SIZE" :value="size" :disabled="busy" aria-label="Tamanho em porcentagem" @change="save(Number(($event.target as HTMLInputElement).value))" />%
+    </label>
+  </div>
 </template>
