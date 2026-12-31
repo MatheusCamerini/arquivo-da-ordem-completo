@@ -108,6 +108,27 @@ describe('documentos e figura do token', { skip: !url && 'TEST_DATABASE_URL não
     await send(player, 'PUT', `${base}/characters/${pc}/token-style`, { ...after.style, art: 'figura' });
   });
 
+  test('por padrão o token é a foto da ficha, só onde o token aparece', async () => {
+    const add = await send(master, 'POST', `${base}/characters`, { name: 'Retratado', kind: 'NPC' });
+    const id = add.data.id;
+    assert.equal((await raw(master, `${base}/characters/${id}/image`, png, 'image/png')).status < 300, true);
+    const token = (await send(master, 'POST', `${base}/maps/${map}/tokens`, { characterId: id, x: 30, y: 30 })).data.id;
+    const find = async (user) => (await get(user, `${base}/maps/${map}`)).data.tokens.find((t) => t.id === token);
+    assert.equal(await find(other), undefined, 'token escondido');
+    assert.equal((await binary(other, `${base}/maps/${map}/tokens/${token}/image`)).status, 404);
+    await send(master, 'PATCH', `${base}/maps/${map}/tokens/${token}`, { hidden: false });
+    const seen = await find(other);
+    assert.equal(seen.characterId, undefined, 'a ficha continua fechada');
+    const meta = await sharp(Buffer.from(await (await binary(other, seen.sheetFigure)).arrayBuffer())).metadata();
+    assert.deepEqual([meta.width, meta.height, meta.hasAlpha], [40, 80, true]);
+    assert.equal((await binary(other, `${base}/characters/${id}/image`)).status, 404);
+    await send(master, 'PUT', `${base}/characters/${id}/token-style`, { frame: 'ferro' });
+    assert.equal((await find(other)).sheetFigure, undefined, 'com moldura volta a regra da ficha');
+    assert.equal((await binary(other, `${base}/maps/${map}/tokens/${token}/image`)).status, 404);
+    await send(master, 'DELETE', `${base}/maps/${map}/tokens/${token}`);
+    await send(master, 'DELETE', `${base}/characters/${id}`);
+  });
+
   test('backup leva documentos e figuras, com os vínculos', async () => {
     const zip = Buffer.from(await (await binary(master, `${base}/backup`)).arrayBuffer());
     const res = await raw(master, '/api/backups/restore', zip, 'application/zip');

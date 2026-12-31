@@ -99,6 +99,8 @@ export interface TokenDto {
   style: TokenStyle;
   /** Figura própria (PNG), quando a ficha tem uma. */
   figure?: string;
+  /** Foto da ficha usada solta no mapa (o padrão). Vai para todos que veem o token. */
+  sheetFigure?: string;
   /** Todas as versões. Só para quem pode mudar o token. */
   figures?: { id: string; name: string; url: string }[];
   /** Mestre ou dono da ficha: pode mudar a aparência. */

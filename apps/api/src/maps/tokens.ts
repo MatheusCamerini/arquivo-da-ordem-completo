@@ -36,11 +36,15 @@ export async function listTokens(db: PrismaService, m: Membership, map: GameMap)
     const style = readTokenStyle(c.tokenStyle);
     const link = (i: { id: string; updatedAt: Date }) => `/api/campaigns/${m.campaignId}/maps/${map.id}/tokens/${t.id}/image?f=${i.id}&v=${i.updatedAt.getTime()}`;
     const current = c.tokenImages.find((i) => i.id === style.figure) ?? c.tokenImages[0];
+    // Padrão ("sem moldura"): a foto da ficha é o próprio token, então quem vê o token vê a foto.
+    const plain = style.art === 'retrato' && style.frame === 'auto' && c.image;
+    const sheetFigure = plain ? (c.image!.url ?? `/api/campaigns/${m.campaignId}/maps/${map.id}/tokens/${t.id}/image?v=s${c.image!.updatedAt.getTime()}`) : undefined;
     return [{
       id: t.id, name: c.name, x: t.x, y: t.y, npc: c.kind !== 'PC',
       movable: master || (own && free),
       style: { ...style, figure: current?.id ?? null },
       editable: master || own,
+      ...(sheetFigure ? { sheetFigure } : {}),
       // Servida pelo próprio token: quem vê o token vê a figura, sem abrir a ficha.
       ...(current && (style.art === 'figura' || master || own) ? { figure: link(current) } : {}),
       // As outras versões podem ser surpresa: só quem muda o token as recebe.

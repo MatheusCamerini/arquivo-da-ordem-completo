@@ -57,13 +57,14 @@ function key(event: KeyboardEvent, t: TokenDto) {
   <div class="tokens" :class="{ idle: !active }">
     <button
       v-for="t in tokens" :key="t.id" type="button" class="token"
-      :class="{ npc: t.npc, free: t.style.art === 'figura' && t.figure, hidden: t.hidden, movable: t.movable, selected: t.id === selected }"
+      :class="{ npc: t.npc, free: (t.style.art === 'figura' && t.figure) || t.sheetFigure, hidden: t.hidden, movable: t.movable, selected: t.id === selected }"
       :style="{ left: (at(t).x / width) * 100 + '%', top: (at(t).y / height) * 100 + '%', '--size': scaleOf(t.style), '--turn': `${t.style.rotation}deg`, '--flip': t.style.flip ? -1 : 1 }"
       :aria-label="`Token de ${t.name}`" :title="t.hidden ? `${t.name} (escondido dos jogadores)` : t.name"
       @pointerdown="down($event, t)" @pointermove="move" @pointerup="up" @pointercancel="drag = null"
       @click="emit('select', t.id)" @keydown="key($event, t)" @contextmenu="menu($event, t)"
     >
       <img v-if="t.style.art === 'figura' && t.figure" class="token-figure" :src="t.figure" alt="" draggable="false" />
+      <img v-else-if="t.sheetFigure" class="token-figure" :src="t.sheetFigure" alt="" draggable="false" referrerpolicy="no-referrer" />
       <TokenFace v-else :name="t.name" :npc="t.npc" :portrait="t.portrait" :look="t.style" />
       <span v-if="t.conditions?.length" class="token-badge" :title="t.conditions.join(', ')">{{ t.conditions.length }}</span>
       <span v-if="names && t.style.label" class="token-name">{{ t.name }}</span>

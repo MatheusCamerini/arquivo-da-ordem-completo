@@ -13,7 +13,7 @@ const figure = computed(() => props.token.style.art === 'figura' && !!props.toke
 const choices = tokenArts.filter((a) => a !== 'figura');
 const set = (patch: Partial<TokenStyle>) => emit('change', { ...props.token.style, ...patch });
 
-const frameNames = { auto: 'Automática', corda: 'Corda', ferro: 'Ferro', selo: 'Selo de cera', sangue: 'Sangue', morte: 'Morte', conhecimento: 'Conhecimento', energia: 'Energia', medo: 'Medo' };
+const frameNames = { auto: 'Sem moldura', corda: 'Corda', ferro: 'Ferro', selo: 'Selo de cera', sangue: 'Sangue', morte: 'Morte', conhecimento: 'Conhecimento', energia: 'Energia', medo: 'Medo' };
 const artNames = { retrato: 'Imagem da ficha', inicial: 'Iniciais', caveira: 'Caveira', olho: 'Olho', espada: 'Espada', chama: 'Chama', estrela: 'Estrela', cruz: 'Cruz', ancora: 'Âncora', figura: 'Figura própria' };
 </script>
 
@@ -54,7 +54,7 @@ const artNames = { retrato: 'Imagem da ficha', inicial: 'Iniciais', caveira: 'Ca
     </fieldset>
     <TokenSize :token="token" :busy="busy" @change="emit('change', $event)" />
     <TokenPose :token="token" :busy="busy" @change="emit('change', $event)" />
-    <label v-if="token.portrait && !glyphs[token.style.art] && token.style.art === 'retrato'" class="check">
+    <label v-if="token.portrait && !glyphs[token.style.art] && token.style.art === 'retrato' && token.style.frame !== 'auto'" class="check">
       <input type="checkbox" :checked="token.style.focus === 'topo'" :disabled="busy" @change="set({ focus: token.style.focus === 'topo' ? 'centro' : 'topo' })" />Mostrar a parte de cima da imagem (rosto)
     </label>
     <label class="check"><input type="checkbox" :checked="token.style.label" :disabled="busy" @change="set({ label: !token.style.label })" />Mostrar o nome embaixo deste token</label>

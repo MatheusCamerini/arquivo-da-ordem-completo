@@ -14,7 +14,10 @@ const frame = computed(() => frameSvg(frameOf(props.look, props.npc), colors.val
 </script>
 
 <template>
-  <span class="face-frame" :style="{ '--ring': colors[1], '--turn': `${look.rotation}deg`, '--flip': look.flip ? -1 : 1 }">
+  <span v-if="look.frame === 'auto' && look.art === 'retrato' && portrait" class="face-plain" :style="{ '--turn': `${look.rotation}deg`, '--flip': look.flip ? -1 : 1 }">
+    <img :src="portrait" alt="" draggable="false" referrerpolicy="no-referrer" />
+  </span>
+  <span v-else class="face-frame" :style="{ '--ring': colors[1], '--turn': `${look.rotation}deg`, '--flip': look.flip ? -1 : 1 }">
     <span class="face-inner">
       <svg v-if="glyph" viewBox="0 0 24 24" aria-hidden="true"><path :d="glyph" fill-rule="evenodd" /></svg>
       <img v-else-if="(look.art === 'retrato' || look.art === 'figura') && portrait" :src="portrait" :class="{ top: look.focus === 'topo' }" alt="" draggable="false" referrerpolicy="no-referrer" />

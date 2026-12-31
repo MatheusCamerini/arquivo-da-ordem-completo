@@ -339,6 +339,16 @@ export class MapsService {
   async tokenImage(m: Membership, mapId: string, tokenId: string, imageId: string | undefined) {
     const map = await this.find(m, mapId);
     const token = (await listTokens(this.db, m, map)).find((t) => t.id === tokenId);
+    // Sem versão pedida e com a foto da ficha em uso: é ela, com as sobras transparentes aparadas.
+    if (!imageId && token?.sheetFigure) {
+      const sheet = await this.db.mapToken.findUniqueOrThrow({
+        where: { id: tokenId }, select: { character: { select: { image: { select: { data: true } } } } },
+      });
+      const data = sheet.character.image?.data;
+      if (!data) throw new NotFoundException('Figura não encontrada');
+      return sharp(Buffer.from(data)).trim({ background: { r: 0, g: 0, b: 0, alpha: 0 }, threshold: 1 }).toBuffer()
+        .catch(() => Buffer.from(data));
+    }
     const wanted = imageId ?? token?.style.figure;
     if (!token || !wanted || (!token.editable && (wanted !== token.style.figure || !token.figure))) {
       throw new NotFoundException('Figura não encontrada');

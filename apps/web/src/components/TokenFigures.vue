@@ -10,6 +10,8 @@ const route = useRoute();
 const base = computed(() => `/campaigns/${route.params.id}/characters/${props.token.characterId}/token-image`);
 const figures = computed(() => props.token.figures ?? []);
 const inUse = computed(() => (props.token.style.art === 'figura' ? props.token.style.figure : null));
+/** Sem versão enviada em uso, o token é a foto da ficha (solta) ou a moldura escolhida. */
+const plain = computed(() => props.token.style.frame === 'auto' && !!props.token.portrait);
 const sending = ref(false);
 const error = ref('');
 async function send(job: () => Promise<unknown>) {
@@ -46,7 +48,8 @@ function remove(id: string, name: string) {
     <ul>
       <li>
         <button type="button" class="figure-choice" :aria-pressed="!inUse" :disabled="busy || sending" @click="use(null)">
-          <span class="figure-thumb ring" aria-hidden="true" />Moldura
+          <img v-if="plain" class="figure-thumb" :src="token.portrait" alt="" referrerpolicy="no-referrer" />
+          <span v-else class="figure-thumb ring" aria-hidden="true" />{{ plain ? 'Foto da ficha' : 'Moldura' }}
         </button>
       </li>
       <li v-for="(f, i) in figures" :key="f.id">
