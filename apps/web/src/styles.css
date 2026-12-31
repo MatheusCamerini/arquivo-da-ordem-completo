@@ -220,7 +220,7 @@ h3.first { margin-top: 0; }
 
 /* tokens */
 .tokens { position: absolute; inset: 0; pointer-events: none; }
-.token { position: absolute; width: max(18px, calc(9.4% * var(--size, 0.75))); aspect-ratio: 1; padding: 0; border: 0; border-radius: 0; background: none; transform: translate(-50%, -50%); pointer-events: auto; touch-action: manipulation; }
+.token { position: absolute; width: max(4px, calc(9.4% * var(--size, 0.75))); aspect-ratio: 1; padding: 0; border: 0; border-radius: 0; background: none; transform: translate(-50%, -50%); pointer-events: auto; touch-action: manipulation; }
 .token.movable { cursor: grab; touch-action: none; }
 .token.movable:active { cursor: grabbing; }
 .token.hidden .face-frame { opacity: .55; filter: grayscale(.7) drop-shadow(0 3px 4px #000a); }
@@ -253,7 +253,7 @@ h3.first { margin-top: 0; }
 .token-size > span { grid-column: 1 / -1; font-size: .85rem; color: var(--muted); }
 .token-size input[type='range'] { width: 100%; min-width: 0; }
 .token-size .percent { display: flex; align-items: center; gap: .25rem; margin: 0; }
-.token-size input[type='number'] { width: 4.6rem; padding: .25rem .4rem; }
+.token-size input[type='number'] { width: 5.4rem; padding: .25rem .4rem; }
 
 /* versões da figura */
 .figures ul { list-style: none; margin: 0 0 .6rem; padding: 0; }

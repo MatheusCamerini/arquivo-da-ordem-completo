@@ -6,7 +6,7 @@ const props = defineProps<{ token: TokenDto; busy: boolean }>();
 const emit = defineEmits<{ change: [style: TokenStyle] }>();
 const size = ref(100);
 watch(() => props.token.style.size, (value) => (size.value = value), { immediate: true });
-const clamp = (value: number) => Math.min(MAX_TOKEN_SIZE, Math.max(MIN_TOKEN_SIZE, Math.round(value) || 100));
+const clamp = (value: number) => Math.min(MAX_TOKEN_SIZE, Math.max(MIN_TOKEN_SIZE, Math.round(value * 10) / 10 || 100));
 /** O token no mapa acompanha o arrasto; só grava ao soltar. */
 function preview() {
   props.token.style.size = clamp(size.value);
@@ -20,9 +20,9 @@ function save(value: number) {
 <template>
   <div class="token-size">
     <span>Tamanho</span>
-    <input v-model.number="size" type="range" :min="MIN_TOKEN_SIZE" :max="MAX_TOKEN_SIZE" step="1" :disabled="busy" aria-label="Tamanho do token" :aria-valuetext="`${size}%`" @input="preview" @change="save(size)" />
+    <input v-model.number="size" type="range" :min="MIN_TOKEN_SIZE" :max="MAX_TOKEN_SIZE" step="0.1" :disabled="busy" aria-label="Tamanho do token" :aria-valuetext="`${size}%`" @input="preview" @change="save(size)" />
     <label class="percent">
-      <input type="number" :min="MIN_TOKEN_SIZE" :max="MAX_TOKEN_SIZE" :value="size" :disabled="busy" aria-label="Tamanho em porcentagem" @change="save(Number(($event.target as HTMLInputElement).value))" />%
+      <input type="number" step="0.1" :min="MIN_TOKEN_SIZE" :max="MAX_TOKEN_SIZE" :value="size" :disabled="busy" aria-label="Tamanho em porcentagem" @change="save(Number(($event.target as HTMLInputElement).value))" />%
     </label>
   </div>
 </template>

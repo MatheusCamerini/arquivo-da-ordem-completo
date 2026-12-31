@@ -158,7 +158,7 @@ outra ficha. O jogador lê se o item estiver no inventário do personagem dele o
 
 No token, **Figura solta** aceita um PNG ou WebP sem fundo: aparece sem moldura nem recorte. Quem vê o token vê a figura.
 
-Cada ficha guarda até 8 imagens (normal, ferida, transformada…), com o nome do arquivo. **Botão direito no token** muda o tamanho (de 30% a 400%, arrastando ou digitando; 100% é o padrão), gira de 45 em 45 graus, espelha, troca
+Cada ficha guarda até 8 imagens (normal, ferida, transformada…), com o nome do arquivo. **Botão direito no token** muda o tamanho (de 10% a 400%, com casas decimais, arrastando ou digitando; 100% é o padrão), gira de 45 em 45 graus, espelha, troca
 a imagem ou volta à moldura (no Android, toque longo; no iPhone, use o painel). Os outros jogadores só recebem a que
 está em uso. Banco: migração `0013_token_image_versions`.
 

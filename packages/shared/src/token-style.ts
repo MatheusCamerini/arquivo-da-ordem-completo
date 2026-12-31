@@ -5,7 +5,7 @@ export const tokenColors = ['auto', 'turquesa', 'azul', 'roxo', 'rosa', 'vermelh
 /** "auto": corda para personagem de jogador, ferro para NPC e ameaça. */
 export const tokenFrames = ['auto', 'corda', 'ferro', 'selo', 'sangue', 'morte', 'conhecimento', 'energia', 'medo'] as const;
 /** Tamanho em porcentagem; 100% é o padrão. */
-export const MIN_TOKEN_SIZE = 30;
+export const MIN_TOKEN_SIZE = 10;
 export const MAX_TOKEN_SIZE = 400;
 /** Quem escolheu um dos tamanhos antigos, pelo nome, continua com o mesmo tamanho na tela. */
 const oldSizes: Record<string, number> = { minimo: 47, mini: 69, pequeno: 100, medio: 133, grande: 193, enorme: 280, gigante: 400 };
@@ -16,7 +16,7 @@ export const tokenFocus = ['centro', 'topo'] as const;
 export const tokenStyleSchema = z.strictObject({
   color: z.enum(tokenColors).default('auto'),
   frame: z.enum(tokenFrames).default('auto'),
-  size: z.preprocess((v) => (typeof v === 'string' ? oldSizes[v] : v), z.number().int().min(MIN_TOKEN_SIZE).max(MAX_TOKEN_SIZE)).default(100),
+  size: z.preprocess((v) => (typeof v === 'string' ? oldSizes[v] : v), z.number().min(MIN_TOKEN_SIZE).max(MAX_TOKEN_SIZE)).default(100),
   art: z.enum(tokenArts).default('retrato'),
   focus: z.enum(tokenFocus).default('centro'),
   /** Faixa com o nome embaixo do token. */
