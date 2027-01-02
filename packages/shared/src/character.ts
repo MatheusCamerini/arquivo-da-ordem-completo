@@ -5,6 +5,8 @@ const line = (max = 120) => z.string().trim().max(max);
 const text = z.string().max(5000);
 const attr = z.number().int().min(0).max(10);
 const mod = z.number().int().min(-500).max(500);
+/** Ajuste de PV, PE e SAN: largo o bastante para criaturas montadas como NPC. */
+const pool = z.number().int().min(-9999).max(9999);
 const count = z.number().int().min(0).max(9999);
 
 export const profileSchema = z.object({
@@ -23,7 +25,7 @@ export const buildSchema = z.object({
   powers: z.array(line(80)).max(40),
   /** Pontos de prestígio: só o mestre altera. */
   prestige: z.number().int().min(0).max(9999).default(0),
-  adjust: z.object({ pv: mod, pe: mod, san: mod, defense: mod, movement: mod }),
+  adjust: z.object({ pv: pool, pe: pool, san: pool, defense: mod, movement: mod }),
   /** Ficha livre (sem travas de regra): só o mestre altera. */
   free: z.boolean().default(false),
   versatile: line(60).nullable().default(null),
